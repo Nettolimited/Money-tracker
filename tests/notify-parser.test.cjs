@@ -73,3 +73,22 @@ test('Does not mistake decimal baht amount like 10.00 for clock time', () => {
   const noTime = parseNotification('เงินออกจากบัญชี จำนวน 10.00 บาท', { now: fixedNow });
   assert.equal(noTime.draft.time, '');
 });
+
+test('Parses English and mixed alerts from YouTrip, KTC, MAKE, and ttb', () => {
+  const yt = parseNotification({ app: 'YouTrip', text: 'You spent THB 185.00 at Starbucks' }, { now: fixedNow });
+  assert.equal(yt.ignored, false);
+  assert.equal(yt.draft.type, 'expense');
+  assert.equal(yt.draft.amount, 185);
+  assert.equal(yt.draft.accountHint, 'YouTrip');
+
+  const ktc = parseNotification({ app: 'KTC Mobile', text: 'รายการใช้จ่าย 420.50 บาท ที่ PTT Station เวลา 08:15' }, { now: fixedNow });
+  assert.equal(ktc.ignored, false);
+  assert.equal(ktc.draft.amount, 420.5);
+  assert.equal(ktc.draft.accountHint, 'KTC');
+  assert.equal(ktc.draft.time, '08:15');
+
+  const mk = parseNotification({ app: 'MAKE by KBank', text: 'โอนออก 50.00 บาท ไปยัง นายสมชาย' }, { now: fixedNow });
+  assert.equal(mk.ignored, false);
+  assert.equal(mk.draft.amount, 50);
+  assert.equal(mk.draft.accountHint, 'MAKE');
+});
