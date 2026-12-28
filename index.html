@@ -46,7 +46,7 @@
   <header id="header">
     <button id="settings-back" style="display:none;width:40px;height:40px;background:none;border:none;cursor:pointer;font-size:22px;align-items:center;justify-content:center;">‹</button>
     <div style="display:flex;flex-direction:column;align-items:center;gap:1px;flex:1;min-width:0">
-      <h1 id="page-title" id="app-name-title" onclick="editAppName()" style="cursor:pointer">ภาพรวม</h1>
+      <h1 id="page-title" onclick="editAppName()" style="cursor:pointer">ภาพรวม</h1>
       <div id="sync-status" class="sync-status">☁️ sync แล้ว</div>
     </div>
     <div style="display:flex;align-items:center;gap:2px">
@@ -63,6 +63,19 @@
         <button id="dash-prev">&#8249;</button>
         <span id="dash-month"></span>
         <button id="dash-next">&#8250;</button>
+      </div>
+
+      <!-- Quick Actions (v6.4 decluttered entry points) -->
+      <div class="dash-quick-actions">
+        <button type="button" class="dash-action-btn dash-action-primary" onclick="navigate('add'); setTimeout(() => document.getElementById('voice-open')?.click(), 60);">
+          <span aria-hidden="true">🎙️</span>
+          <span>พูดจดด้วยเสียง</span>
+        </button>
+        <button type="button" id="dash-inbox-card" class="dash-action-btn">
+          <span aria-hidden="true">📥</span>
+          <span>กล่องรอยืนยัน</span>
+          <span class="inbox-badge-count" style="display:none"></span>
+        </button>
       </div>
 
       <!-- Forecast strip -->
@@ -131,54 +144,7 @@
 
         <div style="text-align:center;color:#9E9E9E;font-size:13px;margin-bottom:4px">จำนวนเงิน (บาท)</div>
         <input type="text" inputmode="decimal" id="form-amount" class="amount-input" placeholder="0.00" oninput="_updateAmountCalc()">
-        <div class="calc-chips">
-          <button type="button" class="calc-chip" onclick="_calcInsert('+')">+</button>
-          <button type="button" class="calc-chip" onclick="_calcInsert('-')">−</button>
-          <button type="button" class="calc-chip" onclick="_calcInsert('*')">×</button>
-          <button type="button" class="calc-chip" onclick="_calcInsert('/')">÷</button>
-          <button type="button" class="calc-chip" onclick="_calcInsert('(')">(</button>
-          <button type="button" class="calc-chip" onclick="_calcInsert(')')">)</button>
-          <button type="button" class="calc-chip calc-chip-eq" onclick="_calcEval()">=</button>
-        </div>
         <div id="form-amount-result" style="display:none;text-align:center;font-size:18px;font-weight:800;color:var(--primary);margin-bottom:8px"></div>
-
-        <div style="text-align:center;margin-bottom:16px;">
-          <button type="button" onclick="toggleForeignCurrency()" style="background:none;border:none;color:var(--primary);font-size:13px;font-weight:700;cursor:pointer;">🌍 ระบุเป็นเงินต่างประเทศ (ไม่บังคับ)</button>
-        </div>
-        <div id="foreign-currency-wrap" style="display:none;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:16px;">
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label">สกุลเงิน</label>
-              <div style="display:flex;gap:6px;">
-                <input type="text" id="foreign-currency-code" class="form-input" list="currency-list" placeholder="เช่น JPY, USD" style="text-transform:uppercase;flex:1">
-                <datalist id="currency-list">
-                  <option value="JPY">🇯🇵 ญี่ปุ่น (JPY)</option>
-                  <option value="KRW">🇰🇷 เกาหลีใต้ (KRW)</option>
-                  <option value="USD">🇺🇸 สหรัฐฯ (USD)</option>
-                  <option value="EUR">🇪🇺 ยุโรป (EUR)</option>
-                  <option value="GBP">🇬🇧 อังกฤษ (GBP)</option>
-                  <option value="SGD">🇸🇬 สิงคโปร์ (SGD)</option>
-                  <option value="HKD">🇭🇰 ฮ่องกง (HKD)</option>
-                  <option value="CNY">🇨🇳 จีน (CNY)</option>
-                  <option value="TWD">🇹🇼 ไต้หวัน (TWD)</option>
-                  <option value="MMK">🇲🇲 พม่า (MMK)</option>
-                  <option value="AUD">🇦🇺 ออสเตรเลีย (AUD)</option>
-                  <option value="MYR">🇲🇾 มาเลเซีย (MYR)</option>
-                </datalist>
-                <button type="button" onclick="_fetchForeignRate()" class="btn-secondary" style="padding:0 12px;white-space:nowrap;flex-shrink:0;">🔄 ดึงเรท</button>
-              </div>
-            </div>
-            <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label">ยอดต่างประเทศ</label>
-              <input type="text" inputmode="decimal" id="foreign-amount" class="form-input" placeholder="0.00" oninput="_calcForeign()">
-            </div>
-          </div>
-          <div class="form-group" style="margin-bottom:0;margin-top:10px;">
-            <label class="form-label">เรทเงิน (1 สกุลเงิน = กี่บาท)</label>
-            <input type="text" inputmode="decimal" id="foreign-rate" class="form-input" placeholder="0.00" oninput="_calcForeign()">
-          </div>
-          <div id="foreign-status" style="font-size:12px;color:#9E9E9E;margin-top:6px;text-align:center;"></div>
-        </div>
 
         <div class="form-group">
           <label class="form-label">หมวดหมู่</label>
@@ -190,30 +156,86 @@
           <div id="account-chips" class="account-chips"></div>
         </div>
 
-        <div class="form-group" id="install-link-wrap" style="display:none">
-          <label class="form-label">💳 ลิงก์รายการผ่อน (ไม่บังคับ)</label>
-          <select id="install-link-select" class="form-input" onchange="onInstallSelect(this.value)"></select>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">วันที่</label>
-          <input type="date" id="form-date" class="form-input">
-        </div>
-
         <div class="form-group">
           <label class="form-label">หมายเหตุ (ไม่บังคับ)</label>
           <input type="text" id="form-note" class="form-input" placeholder="เช่น ข้าวกลางวัน, ค่าน้ำมัน...">
         </div>
 
-        <div class="form-group">
-          <label class="form-label">สลิป (ไม่บังคับ)</label>
-          <div id="slip-preview-wrap" style="display:none;margin-bottom:8px">
-            <img id="slip-preview" style="max-width:100%;border-radius:8px;display:block">
-            <button type="button" onclick="removeSlip()" class="slip-remove-btn">✕ ลบรูป</button>
+        <details class="more-options">
+          <summary>ตัวเลือกเพิ่มเติม (วันที่, เครื่องคิดเลข, สลิป, เงินต่างประเทศ, ผ่อน)</summary>
+          <div class="more-options-body">
+            <div class="form-group">
+              <label class="form-label">เครื่องคิดเลข</label>
+              <div class="calc-chips" style="margin:0">
+                <button type="button" class="calc-chip" onclick="_calcInsert('+')">+</button>
+                <button type="button" class="calc-chip" onclick="_calcInsert('-')">−</button>
+                <button type="button" class="calc-chip" onclick="_calcInsert('*')">×</button>
+                <button type="button" class="calc-chip" onclick="_calcInsert('/')">÷</button>
+                <button type="button" class="calc-chip" onclick="_calcInsert('(')">(</button>
+                <button type="button" class="calc-chip" onclick="_calcInsert(')')">)</button>
+                <button type="button" class="calc-chip calc-chip-eq" onclick="_calcEval()">=</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">วันที่</label>
+              <input type="date" id="form-date" class="form-input">
+            </div>
+
+            <div class="form-group" id="install-link-wrap" style="display:none">
+              <label class="form-label">💳 ลิงก์รายการผ่อน (ไม่บังคับ)</label>
+              <select id="install-link-select" class="form-input" onchange="onInstallSelect(this.value)"></select>
+            </div>
+
+            <div style="text-align:center;margin-bottom:12px;">
+              <button type="button" onclick="toggleForeignCurrency()" style="background:none;border:none;color:var(--primary);font-size:13px;font-weight:700;cursor:pointer;">🌍 ระบุเป็นเงินต่างประเทศ (ไม่บังคับ)</button>
+            </div>
+            <div id="foreign-currency-wrap" style="display:none;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;">
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label">สกุลเงิน</label>
+                  <div style="display:flex;gap:6px;">
+                    <input type="text" id="foreign-currency-code" class="form-input" list="currency-list" placeholder="เช่น JPY, USD" style="text-transform:uppercase;flex:1">
+                    <datalist id="currency-list">
+                      <option value="JPY">🇯🇵 ญี่ปุ่น (JPY)</option>
+                      <option value="KRW">🇰🇷 เกาหลีใต้ (KRW)</option>
+                      <option value="USD">🇺🇸 สหรัฐฯ (USD)</option>
+                      <option value="EUR">🇪🇺 ยุโรป (EUR)</option>
+                      <option value="GBP">🇬🇧 อังกฤษ (GBP)</option>
+                      <option value="SGD">🇸🇬 สิงคโปร์ (SGD)</option>
+                      <option value="HKD">🇭🇰 ฮ่องกง (HKD)</option>
+                      <option value="CNY">🇨🇳 จีน (CNY)</option>
+                      <option value="TWD">🇹🇼 ไต้หวัน (TWD)</option>
+                      <option value="MMK">🇲🇲 พม่า (MMK)</option>
+                      <option value="AUD">🇦🇺 ออสเตรเลีย (AUD)</option>
+                      <option value="MYR">🇲🇾 มาเลเซีย (MYR)</option>
+                    </datalist>
+                    <button type="button" onclick="_fetchForeignRate()" class="btn-secondary" style="padding:0 12px;white-space:nowrap;flex-shrink:0;">🔄 ดึงเรท</button>
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label">ยอดต่างประเทศ</label>
+                  <input type="text" inputmode="decimal" id="foreign-amount" class="form-input" placeholder="0.00" oninput="_calcForeign()">
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:0;margin-top:10px;">
+                <label class="form-label">เรทเงิน (1 สกุลเงิน = กี่บาท)</label>
+                <input type="text" inputmode="decimal" id="foreign-rate" class="form-input" placeholder="0.00" oninput="_calcForeign()">
+              </div>
+              <div id="foreign-status" style="font-size:12px;color:#9E9E9E;margin-top:6px;text-align:center;"></div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:0">
+              <label class="form-label">สลิป (ไม่บังคับ)</label>
+              <div id="slip-preview-wrap" style="display:none;margin-bottom:8px">
+                <img id="slip-preview" style="max-width:100%;border-radius:8px;display:block">
+                <button type="button" onclick="removeSlip()" class="slip-remove-btn">✕ ลบรูป</button>
+              </div>
+              <button type="button" id="slip-btn" onclick="pickSlip()">📷 แนบสลิป</button>
+              <input type="file" id="slip-input" accept="image/*" style="display:none" onchange="onSlipPicked(this)">
+            </div>
           </div>
-          <button type="button" id="slip-btn" onclick="pickSlip()">📷 แนบสลิป</button>
-          <input type="file" id="slip-input" accept="image/*" style="display:none" onchange="onSlipPicked(this)">
-        </div>
+        </details>
 
         <button id="save-btn" class="btn-primary">บันทึก</button>
         <button id="delete-btn" class="btn-danger" style="display:none">ลบรายการนี้</button>
@@ -1264,9 +1286,38 @@
     </footer>
   </div>
 </dialog>
+<dialog id="inbox-dialog" aria-labelledby="inbox-title">
+  <div class="inbox-sheet">
+    <div class="inbox-head">
+      <div>
+        <h2 id="inbox-title">📥 กล่องรอยืนยัน (Inbox)</h2>
+        <p class="inbox-sub">รวมรายการจากแจ้งเตือนธนาคาร ตรวจแล้วกดยืนยันเข้าบัญชี</p>
+      </div>
+      <button type="button" id="inbox-close-btn" class="inbox-close" aria-label="ปิด">✕</button>
+    </div>
+    <div class="inbox-body">
+      <div class="inbox-paste-box">
+        <button type="button" id="inbox-slip-btn" class="btn-primary" style="margin-top:0;width:100%">🖼️ เลือกรูปสลิปจากแกลเลอรี่ (หลายใบได้)</button>
+        <input type="file" id="inbox-slip-input" accept="image/*" multiple style="display:none">
+        <p id="inbox-slip-status" class="inbox-status" role="status"></p>
+      </div>
+      <details class="more-options" style="margin:0">
+        <summary>หรือวางข้อความแจ้งเตือนธนาคาร / SMS</summary>
+        <div class="more-options-body">
+          <textarea id="inbox-paste-input" class="form-input" rows="3" placeholder="เช่น เงินออกจากบัญชี X-1234 ไปยัง ร้านป้าดา จำนวน 65.50 บาท&#10;(วางได้หลายบรรทัดพร้อมกัน)"></textarea>
+          <button type="button" id="inbox-parse-btn" class="btn-secondary" style="margin-top:8px;width:100%">แยกรายการเข้ากล่อง</button>
+          <p id="inbox-paste-status" class="inbox-status" role="status"></p>
+        </div>
+      </details>
+      <div id="inbox-list"></div>
+    </div>
+  </div>
+</dialog>
 <script src="voice-expense.js"></script>
 <script src="app.js"></script>
 <script src="speech-transcript.js"></script>
 <script src="voice-entry.js"></script>
+<script src="notify-parser.js"></script>
+<script src="pending-inbox.js"></script>
 </body>
 </html>
