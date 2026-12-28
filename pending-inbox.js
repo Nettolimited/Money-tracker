@@ -36,12 +36,32 @@
 
   function removeRemoteDraft(id) {
     remoteDrafts = remoteDrafts.filter(d => d.id !== id);
+    if (!id) return;
     try {
-      if (window._db && id) window._db.ref(`pendingInbox/${id}`).remove();
+      fetch(`/.netlify/functions/notify-ingest?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+    } catch (e) {}
+    try {
+      if (window._db) window._db.ref(`pendingInbox/${id}`).remove().catch(() => {});
+    } catch (e) {}
+  }
+
+  async function fetchRemoteInbox() {
+    try {
+      const res = await fetch('/.netlify/functions/notify-ingest', { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json && json.ok && Array.isArray(json.items)) {
+        remoteDrafts = json.items.filter(Boolean);
+        updateBadge();
+        const dlg = document.getElementById('inbox-dialog');
+        if (dlg && (dlg.open || dlg.hasAttribute('open'))) renderInboxList();
+      }
     } catch (e) {}
   }
 
   function attachFirebaseInbox() {
+    // Always fetch via server endpoint (works even if Firebase rules lock /pendingInbox)
+    fetchRemoteInbox();
     if (firebaseListenerAttached || !window._db) return;
     const auth = typeof firebase !== 'undefined' && firebase.auth ? firebase.auth() : null;
     const start = () => {
@@ -53,8 +73,11 @@
           remoteDrafts = val && typeof val === 'object' ? Object.values(val).filter(Boolean) : [];
           updateBadge();
           const dlg = document.getElementById('inbox-dialog');
-          if (dlg && dlg.hasAttribute('open')) renderInboxList();
-        }, () => {});
+          if (dlg && (dlg.open || dlg.hasAttribute('open'))) renderInboxList();
+        }, () => {
+          // Fallback to server endpoint if Firebase client rules reject /pendingInbox
+          fetchRemoteInbox();
+        });
       } catch (e) {
         firebaseListenerAttached = false;
       }
@@ -226,6 +249,7 @@
     renderInboxList();
     if (typeof dlg.showModal === 'function') dlg.showModal();
     else dlg.setAttribute('open', '');
+    fetchRemoteInbox();
   }
 
   function closePendingInbox() {
