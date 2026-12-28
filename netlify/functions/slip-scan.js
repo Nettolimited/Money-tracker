@@ -12,13 +12,14 @@ const SLIP_SCHEMA = {
     type: { type: 'string', enum: ['expense', 'income'], description: 'Usually expense for outgoing transfer slip, income for incoming transfer receipt' },
     amount: { type: 'number', description: 'Transfer or payment amount in THB' },
     date: { type: 'string', description: 'Date in YYYY-MM-DD format (convert Thai Buddhist Era year e.g. 2569 -> 2026)' },
+    time: { type: 'string', description: 'Transaction time in 24-hour HH:mm format from the slip (e.g. 14:35), or empty string if missing' },
     merchant: { type: 'string', description: 'Recipient or merchant name' },
     memo: { type: 'string', description: 'Any memo/note typed in the slip field OR handwritten note added onto the slip image' },
     bank: { type: 'string', description: 'Sending bank or wallet name e.g. K PLUS, SCB, Krungthai, TrueMoney' },
     category_hint: { type: 'string', description: 'Best matching category from the provided list, or empty string' },
     account_hint: { type: 'string', description: 'Best matching account from the provided list, or empty string' }
   },
-  required: ['is_slip', 'type', 'amount', 'date', 'merchant', 'memo', 'bank', 'category_hint', 'account_hint']
+  required: ['is_slip', 'type', 'amount', 'date', 'time', 'merchant', 'memo', 'bank', 'category_hint', 'account_hint']
 };
 
 function extractModelText(payload) {
@@ -46,6 +47,7 @@ function buildPrompt(categories, accounts) {
     'สำคัญมาก: อ่าน "บันทึกช่วยจำ / Memo" ในสลิป รวมถึงข้อความหรือลายมือที่ผู้ใช้เขียนแปะ/โน้ตเพิ่มลงบนรูปสลิป ใส่ลงในช่อง memo',
     'ถ้ามี memo ให้ใช้ memo เป็นข้อมูลหลักในการเลือก category_hint ให้ตรงที่สุด (เช่น "กาแฟ", "ข้าว", "น้ำมัน BRV")',
     'แปลงปี พ.ศ. เป็น ค.ศ. ในช่อง date เช่น 2569 -> 2026',
+    'ดึงเวลาทำรายการในสลิปใส่ช่อง time รูปแบบ 24 ชั่วโมง HH:mm เช่น 14:35',
     `หมวดหมู่ที่มีอยู่: ${catList}`,
     `บัญชีที่มีอยู่: ${accList}`
   ].join('\n');
@@ -132,6 +134,8 @@ exports.handler = async function (event) {
 
     const noteParts = [parsed.memo, parsed.merchant].map(s => String(s || '').trim()).filter(Boolean);
     const note = [...new Set(noteParts)].join(' · ');
+    const rawTime = String(parsed.time || '').trim();
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawTime) ? rawTime : '';
 
     const draft = {
       id: 'slip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
@@ -144,6 +148,7 @@ exports.handler = async function (event) {
       categoryHint: String(parsed.category_hint || '').trim(),
       accountHint: String(parsed.account_hint || parsed.bank || '').trim(),
       date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date || '') ? parsed.date : new Date().toISOString().slice(0, 10),
+      time,
       note: note || 'จากรูปสลิป',
       createdAt: new Date().toISOString()
     };

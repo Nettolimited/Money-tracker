@@ -1,8 +1,10 @@
 // ===== VERSION =====
 
 // For each user-facing release, bump APP_VERSION, add a CHANGELOG entry, and update the cache name in sw.js.
-const APP_VERSION = '6.4';
+const APP_VERSION = '6.6';
 const CHANGELOG = [
+  { v: '6.6', date: '28 ธ.ค. 69', note: '🔔 เชื่อม MacroDroid เข้ากล่องรอยืนยัน (Firebase /pendingInbox) แบบเรียลไทม์' },
+  { v: '6.5', date: '28 ธ.ค. 69', note: '🕒 เก็บและแสดงวัน-เวลาจากสลิปและแจ้งเตือนอัตโนมัติ (HH:mm น.) พร้อมแสดงเวลาในรายการ' },
   { v: '6.4', date: '28 ธ.ค. 69', note: '✨ ปรับ UI หน้าแรกและหน้าเพิ่มรายการให้โล่ง ใช้ง่ายขึ้น (ซ่อนตัวเลือกขั้นสูง) + เพิ่มกล่องรายการรอยืนยัน (Inbox) และตัวรับแจ้งเตือน MacroDroid' },
   { v: '6.3', date: '14 พ.ย. 69', note: '📅 พูด “เมื่อวาน” หรือ “สองวันก่อน” เพื่อใส่วันที่รายจ่าย ตรวจและแก้วันที่แต่ละรายการได้ก่อนบันทึก' },
   { v: '6.2', date: '13 พ.ย. 69', note: '🎙️ พูด “จ่ายผ่าน” ตามด้วยชื่อช่องทางจ่ายได้ ตรวจและแก้ช่องทางของแต่ละรายการก่อนบันทึก' },
@@ -622,7 +624,7 @@ function getCatEmoji(type, name) {
 
 function txHTML(t) {
   const emoji  = getCatEmoji(t.type, t.category);
-  const parts  = [t.note, t.account].filter(Boolean);
+  const parts  = [t.time ? `${t.time} น.` : '', t.note, t.account].filter(Boolean);
   if (t.foreignAmount && t.foreignCurrency) {
     parts.unshift(`${t.foreignCurrency.toUpperCase()} ${fmt(t.foreignAmount)}`);
   }

@@ -2,8 +2,10 @@
   'use strict';
 
   const INBOX_KEY = 'money_tracker_inbox_v1';
+  let remoteDrafts = [];
+  let firebaseListenerAttached = false;
 
-  function loadDrafts() {
+  function loadLocalDrafts() {
     try {
       const raw = localStorage.getItem(INBOX_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
@@ -13,11 +15,55 @@
     }
   }
 
+  function loadDrafts() {
+    const map = new Map();
+    for (const d of remoteDrafts) {
+      if (d && d.id) map.set(d.id, { ...d, _remote: true });
+    }
+    for (const d of loadLocalDrafts()) {
+      if (d && d.id && !map.has(d.id)) map.set(d.id, d);
+    }
+    return Array.from(map.values()).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  }
+
   function saveDrafts(list) {
     try {
-      localStorage.setItem(INBOX_KEY, JSON.stringify(list));
+      const localOnly = list.filter(d => !d._remote);
+      localStorage.setItem(INBOX_KEY, JSON.stringify(localOnly));
     } catch (e) {}
     updateBadge();
+  }
+
+  function removeRemoteDraft(id) {
+    remoteDrafts = remoteDrafts.filter(d => d.id !== id);
+    try {
+      if (window._db && id) window._db.ref(`pendingInbox/${id}`).remove();
+    } catch (e) {}
+  }
+
+  function attachFirebaseInbox() {
+    if (firebaseListenerAttached || !window._db) return;
+    const auth = typeof firebase !== 'undefined' && firebase.auth ? firebase.auth() : null;
+    const start = () => {
+      if (firebaseListenerAttached) return;
+      firebaseListenerAttached = true;
+      try {
+        window._db.ref('pendingInbox').on('value', snap => {
+          const val = snap.val();
+          remoteDrafts = val && typeof val === 'object' ? Object.values(val).filter(Boolean) : [];
+          updateBadge();
+          const dlg = document.getElementById('inbox-dialog');
+          if (dlg && dlg.hasAttribute('open')) renderInboxList();
+        }, () => {});
+      } catch (e) {
+        firebaseListenerAttached = false;
+      }
+    };
+    if (auth && typeof auth.onAuthStateChanged === 'function') {
+      auth.onAuthStateChanged(user => { if (user) start(); });
+    } else {
+      start();
+    }
   }
 
   function escapeText(str) {
@@ -70,12 +116,14 @@
       const sign = d.type === 'income' ? '+' : '−';
       const amtClass = d.type === 'income' ? 'income-color' : 'expense-color';
 
+      const dateTimeLabel = [d.date, d.time ? `${d.time} น.` : ''].filter(Boolean).join(' ');
+
       return `
         <div class="inbox-item" data-inbox-id="${escapeText(d.id)}">
           <div class="inbox-item-head">
             <div>
               <div class="inbox-item-title">${escapeText(d.note || d.merchant || 'รายการจากแจ้งเตือน')}</div>
-              <div class="inbox-item-meta">${escapeText(d.sourceApp || 'แจ้งเตือน')} · ${escapeText(d.date || '')}</div>
+              <div class="inbox-item-meta">${escapeText(d.sourceApp || 'แจ้งเตือน')} · ${escapeText(dateTimeLabel)}</div>
             </div>
             <div class="inbox-item-amt ${amtClass}">${sign}฿${Number(d.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
           </div>
@@ -117,12 +165,14 @@
       category,
       account,
       date: d.date || (typeof todayStr === 'function' ? todayStr() : new Date().toISOString().slice(0, 10)),
+      time: d.time || '',
       note: d.note || d.merchant || 'จากแจ้งเตือน'
     });
 
     data.transactions.push(tx);
     saveData(data);
 
+    if (d._remote) removeRemoteDraft(id);
     drafts.splice(idx, 1);
     saveDrafts(drafts);
     renderInboxList();
@@ -131,6 +181,7 @@
   }
 
   function dismissDraft(id) {
+    removeRemoteDraft(id);
     const drafts = loadDrafts().filter(d => d.id !== id);
     saveDrafts(drafts);
     renderInboxList();
@@ -302,6 +353,7 @@
       }
     });
     updateBadge();
+    attachFirebaseInbox();
   }
 
   window.openPendingInbox = openPendingInbox;

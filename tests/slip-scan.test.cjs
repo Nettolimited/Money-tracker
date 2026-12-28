@@ -38,6 +38,7 @@ test('Parses Gemini structured output including memo written on slip', async () 
                 type: 'expense',
                 amount: 145.5,
                 date: '2026-12-28',
+                time: '14:35',
                 merchant: 'ร้านกาแฟอเมซอน',
                 memo: 'กาแฟเลี้ยงทีม',
                 bank: 'K PLUS',
@@ -70,6 +71,7 @@ test('Parses Gemini structured output including memo written on slip', async () 
     assert.equal(json.ok, true);
     assert.equal(json.ignored, false);
     assert.equal(json.draft.amount, 145.5);
+    assert.equal(json.draft.time, '14:35');
     assert.equal(json.draft.memo, 'กาแฟเลี้ยงทีม');
     assert.equal(json.draft.note, 'กาแฟเลี้ยงทีม · ร้านกาแฟอเมซอน');
     assert.equal(json.draft.categoryHint, 'กาแฟ/น้ำหวาน');

@@ -58,3 +58,9 @@ test('Parses pasted multi-line or plain Thai expense message', () => {
   assert.equal(res.draft.amount, 129);
   assert.equal(res.draft.categoryHint, 'ของใช้');
 });
+
+test('Extracts 24-hour time from notification text when present', () => {
+  const res = parseNotification('SCB: ชำระเงิน 250.00 บาท เวลา 18.42 น.', { now: fixedNow });
+  assert.equal(res.ignored, false);
+  assert.equal(res.draft.time, '18:42');
+});
