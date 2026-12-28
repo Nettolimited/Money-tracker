@@ -70,12 +70,14 @@
       const sign = d.type === 'income' ? '+' : '−';
       const amtClass = d.type === 'income' ? 'income-color' : 'expense-color';
 
+      const dateTimeLabel = [d.date, d.time ? `${d.time} น.` : ''].filter(Boolean).join(' ');
+
       return `
         <div class="inbox-item" data-inbox-id="${escapeText(d.id)}">
           <div class="inbox-item-head">
             <div>
               <div class="inbox-item-title">${escapeText(d.note || d.merchant || 'รายการจากแจ้งเตือน')}</div>
-              <div class="inbox-item-meta">${escapeText(d.sourceApp || 'แจ้งเตือน')} · ${escapeText(d.date || '')}</div>
+              <div class="inbox-item-meta">${escapeText(d.sourceApp || 'แจ้งเตือน')} · ${escapeText(dateTimeLabel)}</div>
             </div>
             <div class="inbox-item-amt ${amtClass}">${sign}฿${Number(d.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
           </div>
@@ -117,6 +119,7 @@
       category,
       account,
       date: d.date || (typeof todayStr === 'function' ? todayStr() : new Date().toISOString().slice(0, 10)),
+      time: d.time || '',
       note: d.note || d.merchant || 'จากแจ้งเตือน'
     });
 

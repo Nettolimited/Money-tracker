@@ -88,6 +88,13 @@
     return '';
   }
 
+  function extractTime(text) {
+    const normalized = String(text || '').replace(/[๐-๙]/g, ch => String(ch.charCodeAt(0) - 0x0E50));
+    const m = normalized.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*(?:น\.?)?/);
+    if (!m) return '';
+    return `${String(m[1]).padStart(2, '0')}:${m[2]}`;
+  }
+
   function parseNotification(input, options) {
     const opts = options || {};
     const title = typeof input === 'string' ? '' : String(input?.title || '').trim();
@@ -113,6 +120,7 @@
     const accountHint = detectAccount(combined, appName);
     const categoryHint = suggestCategory(type, combined, merchant);
     const date = localToday(opts.now);
+    const time = extractTime(combined);
 
     return {
       ignored: false,
@@ -126,6 +134,7 @@
         categoryHint,
         accountHint,
         date,
+        time,
         note: merchant ? merchant : combined.slice(0, 80),
         rawText: combined.slice(0, 240),
         createdAt: new Date().toISOString()
@@ -136,6 +145,7 @@
   return {
     parseNotification,
     extractAmount,
+    extractTime,
     extractMerchant,
     detectAccount,
     suggestCategory
