@@ -1,8 +1,9 @@
 // ===== VERSION =====
 
 // For each user-facing release, bump APP_VERSION, add a CHANGELOG entry, and update the cache name in sw.js.
-const APP_VERSION = '6.6';
+const APP_VERSION = '6.7';
 const CHANGELOG = [
+  { v: '6.7', date: '28 ธ.ค. 69', note: '🔧 แก้บั๊กกล่องรอยืนยันไม่แสดงรายการจาก MacroDroid (ดึงผ่าน Netlify API ตรง ไม่ติดสิทธิ์ Firebase rules)' },
   { v: '6.6', date: '28 ธ.ค. 69', note: '🔔 เชื่อม MacroDroid เข้ากล่องรอยืนยัน (Firebase /pendingInbox) แบบเรียลไทม์' },
   { v: '6.5', date: '28 ธ.ค. 69', note: '🕒 เก็บและแสดงวัน-เวลาจากสลิปและแจ้งเตือนอัตโนมัติ (HH:mm น.) พร้อมแสดงเวลาในรายการ' },
   { v: '6.4', date: '28 ธ.ค. 69', note: '✨ ปรับ UI หน้าแรกและหน้าเพิ่มรายการให้โล่ง ใช้ง่ายขึ้น (ซ่อนตัวเลือกขั้นสูง) + เพิ่มกล่องรายการรอยืนยัน (Inbox) และตัวรับแจ้งเตือน MacroDroid' },

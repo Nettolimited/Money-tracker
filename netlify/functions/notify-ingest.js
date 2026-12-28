@@ -4,13 +4,71 @@ const CORS_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type, X-Ingest-Secret',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS'
+  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS'
 };
+
+function getDbConfig() {
+  const dbUrl = (process.env.FIREBASE_DB_URL || 'https://money-tracker-660d2-default-rtdb.asia-southeast1.firebasedatabase.app').replace(/\/$/, '');
+  const authParam = process.env.FIREBASE_DB_AUTH
+    ? `?auth=${encodeURIComponent(process.env.FIREBASE_DB_AUTH)}`
+    : '';
+  return { dbUrl, authParam };
+}
 
 exports.handler = async function (event) {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: CORS_HEADERS, body: '' };
   }
+
+  // GET: Fetch all pending drafts from Firebase /pendingInbox using server credentials
+  if (event.httpMethod === 'GET') {
+    const { dbUrl, authParam } = getDbConfig();
+    try {
+      const res = await fetch(`${dbUrl}/pendingInbox.json${authParam}`);
+      if (!res.ok) {
+        return {
+          statusCode: res.status,
+          headers: CORS_HEADERS,
+          body: JSON.stringify({ ok: false, error: `Firebase HTTP ${res.status}`, items: [] })
+        };
+      }
+      const val = await res.json();
+      const items = val && typeof val === 'object' ? Object.values(val).filter(Boolean) : [];
+      return {
+        statusCode: 200,
+        headers: CORS_HEADERS,
+        body: JSON.stringify({ ok: true, items })
+      };
+    } catch (e) {
+      return {
+        statusCode: 500,
+        headers: CORS_HEADERS,
+        body: JSON.stringify({ ok: false, error: String(e.message || e), items: [] })
+      };
+    }
+  }
+
+  // DELETE: Remove a pending draft after approve or dismiss
+  if (event.httpMethod === 'DELETE') {
+    const id = event.queryStringParameters?.id || '';
+    if (!id) {
+      return { statusCode: 400, headers: CORS_HEADERS, body: JSON.stringify({ ok: false, error: 'Missing id' }) };
+    }
+    const { dbUrl, authParam } = getDbConfig();
+    try {
+      const res = await fetch(`${dbUrl}/pendingInbox/${encodeURIComponent(id)}.json${authParam}`, {
+        method: 'DELETE'
+      });
+      return {
+        statusCode: res.ok ? 200 : res.status,
+        headers: CORS_HEADERS,
+        body: JSON.stringify({ ok: res.ok })
+      };
+    } catch (e) {
+      return { statusCode: 500, headers: CORS_HEADERS, body: JSON.stringify({ ok: false, error: String(e.message || e) }) };
+    }
+  }
+
   if (event.httpMethod !== 'POST') {
     return {
       statusCode: 405,
