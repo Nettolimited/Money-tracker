@@ -64,3 +64,12 @@ test('Extracts 24-hour time from notification text when present', () => {
   assert.equal(res.ignored, false);
   assert.equal(res.draft.time, '18:42');
 });
+
+test('Does not mistake decimal baht amount like 10.00 for clock time', () => {
+  const res = parseNotification('เงินออกจากบัญชี ไปยัง ร้านทดสอบ จำนวน 10.00 บาท เวลา 16:58 น.', { now: fixedNow });
+  assert.equal(res.ignored, false);
+  assert.equal(res.draft.amount, 10);
+  assert.equal(res.draft.time, '16:58');
+  const noTime = parseNotification('เงินออกจากบัญชี จำนวน 10.00 บาท', { now: fixedNow });
+  assert.equal(noTime.draft.time, '');
+});
