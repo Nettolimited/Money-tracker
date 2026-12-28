@@ -51,27 +51,27 @@ exports.handler = async function (event) {
     };
   }
 
-  // Optional direct push to Firebase RTDB when configured via Netlify env vars
-  // FIREBASE_DB_URL (e.g. https://<project>-default-rtdb.asia-southeast1.firebasedatabase.app)
-  // FIREBASE_UID (target user's UID)
-  // FIREBASE_DB_AUTH (database secret or token if rules require auth)
+  // Push parsed draft directly to Firebase RTDB node /pendingInbox/{id} (sibling of /appData)
+  // Set FIREBASE_DB_URL and FIREBASE_DB_AUTH in Netlify env vars if your rules require auth.
   let stored = false;
-  const dbUrl = (process.env.FIREBASE_DB_URL || '').replace(/\/$/, '');
-  const uid = process.env.FIREBASE_UID || '';
-  if (dbUrl && uid) {
+  let storeError = '';
+  const dbUrl = (process.env.FIREBASE_DB_URL || 'https://money-tracker-660d2-default-rtdb.asia-southeast1.firebasedatabase.app').replace(/\/$/, '');
+  if (dbUrl) {
     try {
       const authParam = process.env.FIREBASE_DB_AUTH
         ? `?auth=${encodeURIComponent(process.env.FIREBASE_DB_AUTH)}`
         : '';
-      const target = `${dbUrl}/users/${encodeURIComponent(uid)}/inbox/${encodeURIComponent(result.draft.id)}.json${authParam}`;
+      const target = `${dbUrl}/pendingInbox/${encodeURIComponent(result.draft.id)}.json${authParam}`;
       const res = await fetch(target, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(result.draft)
       });
       stored = res.ok;
+      if (!res.ok) storeError = `HTTP ${res.status}`;
     } catch (e) {
       stored = false;
+      storeError = String(e.message || e);
     }
   }
 
@@ -82,6 +82,7 @@ exports.handler = async function (event) {
       ok: true,
       ignored: false,
       stored,
+      ...(storeError ? { storeError } : {}),
       draft: result.draft
     })
   };
