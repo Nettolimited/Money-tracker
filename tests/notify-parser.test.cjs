@@ -1,0 +1,60 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { parseNotification } = require('../notify-parser.js');
+
+const fixedNow = new Date('2026-12-28T10:00:00+07:00');
+
+test('Parses K PLUS expense notification with merchant and amount', () => {
+  const res = parseNotification({
+    app: 'K PLUS',
+    title: 'แจ้งเตือนเงินออก',
+    text: 'เงินออกจากบัญชี X-1234 ไปยัง ร้านป้าดา จำนวน 65.50 บาท'
+  }, { now: fixedNow });
+
+  assert.equal(res.ignored, false);
+  assert.equal(res.draft.type, 'expense');
+  assert.equal(res.draft.amount, 65.5);
+  assert.equal(res.draft.accountHint, 'KBank');
+  assert.equal(res.draft.merchant, 'ร้านป้าดา');
+  assert.equal(res.draft.date, '2026-12-28');
+});
+
+test('Parses SCB income notification accurately', () => {
+  const res = parseNotification({
+    app: 'SCB EASY',
+    title: 'เงินเข้าบัญชี',
+    text: 'ได้รับเงินโอน 32,000.00 บาท เข้าบัญชี xxx-1234'
+  }, { now: fixedNow });
+
+  assert.equal(res.ignored, false);
+  assert.equal(res.draft.type, 'income');
+  assert.equal(res.draft.amount, 32000);
+  assert.equal(res.draft.accountHint, 'SCB');
+});
+
+test('Suggests category for Amazon coffee and Thai digits', () => {
+  const res = parseNotification({
+    app: 'TrueMoney',
+    text: 'ชำระเงิน ร้านอเมซอน จำนวน ๕๕ บาท'
+  }, { now: fixedNow });
+
+  assert.equal(res.ignored, false);
+  assert.equal(res.draft.type, 'expense');
+  assert.equal(res.draft.amount, 55);
+  assert.equal(res.draft.accountHint, 'TrueMoney');
+  assert.equal(res.draft.categoryHint, 'กาแฟ/น้ำหวาน');
+});
+
+test('Ignores promotional and OTP notifications', () => {
+  assert.equal(parseNotification({ text: 'รหัส OTP ของคุณคือ 123456 ห้ามบอกใคร' }).ignored, true);
+  assert.equal(parseNotification({ text: 'โปรโมชันพิเศษ! รับส่วนลด 100 บาท เมื่อช้อปครบ 500 บาท' }).ignored, true);
+  assert.equal(parseNotification({ text: 'ระบบจะปิดปรับปรุงชั่วคราวคืนนี้' }).ignored, true);
+});
+
+test('Parses pasted multi-line or plain Thai expense message', () => {
+  const res = parseNotification('จ่ายเงิน 7-Eleven 129 บาท', { now: fixedNow });
+  assert.equal(res.ignored, false);
+  assert.equal(res.draft.type, 'expense');
+  assert.equal(res.draft.amount, 129);
+  assert.equal(res.draft.categoryHint, 'ของใช้');
+});
