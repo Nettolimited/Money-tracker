@@ -16,18 +16,26 @@
   ];
 
   const BANK_HINTS = [
+    { re: /make\s*by\s*kbank|make/i, account: 'MAKE' },
     { re: /k\s*plus|kbank|กสิกร|เคพลัส/i, account: 'KBank' },
     { re: /\bscb\b|ไทยพาณิชย์/i, account: 'SCB' },
     { re: /krungthai|ktb|กรุงไทย|เป๋าตัง/i, account: 'KTB' },
     { re: /bualuang|bbl|กรุงเทพ/i, account: 'BBL' },
+    { re: /baac|ธ\.?ก\.?ส/i, account: 'BAAC' },
     { re: /ttb|ทหารไทย|ธนชาต/i, account: 'ttb' },
+    { re: /kept/i, account: 'Kept' },
+    { re: /uchoose/i, account: 'UCHOOSE' },
     { re: /kma|krungsri|กรุงศรี/i, account: 'Krungsri' },
+    { re: /ktc/i, account: 'KTC' },
+    { re: /youtrip/i, account: 'YouTrip' },
+    { re: /alipay/i, account: 'Alipay' },
+    { re: /dime/i, account: 'Dime!' },
     { re: /truemoney|ทรูมันนี่|wallet/i, account: 'TrueMoney' },
     { re: /promptpay|พร้อมเพย์/i, account: 'PromptPay' }
   ];
 
-  const INCOME_RE = /(เงินเข้า|รับเงิน|รับโอน|ได้รับเงิน|มีเงินเข้า|ฝากเงิน)/i;
-  const EXPENSE_RE = /(เงินออก|ชำระเงิน|จ่ายเงิน|โอนเงิน|หักบัญชี|ซื้อสินค้า|ตัดบัตร|จ่ายบิล|ถอนเงิน|ยอดใช้จ่าย)/i;
+  const INCOME_RE = /(เงินเข้า|รับเงิน|รับโอน|ได้รับเงิน|มีเงินเข้า|ฝากเงิน|รายการฝาก|เข้าบัญชี|รับชำระ|received|deposit|credited|refund|เงินคืน)/i;
+  const EXPENSE_RE = /(เงินออก|ออกจากบัญชี|ชำระ|จ่าย|โอนเงิน|โอนออก|หักบัญชี|ซื้อสินค้า|ตัดบัตร|ตัดเงิน|ถอนเงิน|ถอนจาก|รายการถอน|รายการจ่าย|รายการใช้จ่าย|รายการโอน|ยอดใช้จ่าย|ยอดชำระ|spent|paid|payment|purchase|transfer(?:red)?|withdraw(?:n)?|debited|charged)/i;
 
   function localToday(now) {
     const d = now instanceof Date ? now : new Date();
@@ -40,9 +48,9 @@
   function extractAmount(text) {
     const normalized = String(text || '').replace(/[๐-๙]/g, ch => String(ch.charCodeAt(0) - 0x0E50));
     const patterns = [
-      /(?:จำนวน(?:เงิน)?|ยอด(?:เงิน|ใช้จ่าย)?|จ่าย|โอน|รับ(?:เงิน|โอน)?|ชำระ|เงินเข้า|เงินออก|หัก(?:บัญชี)?|ตัดบัตร)\s*[:\-]?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\s*(?:บาท|บ\.|thb)?/i,
       /([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\s*(?:บาท|บ\.|thb)/i,
-      /(?:฿|thb)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/i
+      /(?:฿|thb)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/i,
+      /(?:จำนวน(?:เงิน)?|ยอด(?:เงิน|ใช้จ่าย|ชำระ)?|จ่าย(?:เงิน)?|โอน(?:เงิน)?|รับ(?:เงิน|โอน)?|ชำระ(?:เงิน)?|เงินเข้า|เงินออก|หัก(?:บัญชี)?|ตัดบัตร|ถอน(?:เงิน)?|spent|paid|payment|purchase|amount|transfer(?:red)?)\s*(?:of|:|-)?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\b/i
     ];
     for (const re of patterns) {
       const m = normalized.match(re);
