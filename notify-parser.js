@@ -90,9 +90,16 @@
 
   function extractTime(text) {
     const normalized = String(text || '').replace(/[๐-๙]/g, ch => String(ch.charCodeAt(0) - 0x0E50));
-    const m = normalized.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*(?:น\.?)?/);
-    if (!m) return '';
-    return `${String(m[1]).padStart(2, '0')}:${m[2]}`;
+    const patterns = [
+      /เวลา\s*([01]?\d|2[0-3])[:.]([0-5]\d)\s*(?:น\.?)?/,
+      /\b([01]?\d|2[0-3]):([0-5]\d)\b/,
+      /\b([01]?\d|2[0-3])\.([0-5]\d)\s*น\.?/
+    ];
+    for (const re of patterns) {
+      const m = normalized.match(re);
+      if (m) return `${String(m[1]).padStart(2, '0')}:${m[2]}`;
+    }
+    return '';
   }
 
   function parseNotification(input, options) {
