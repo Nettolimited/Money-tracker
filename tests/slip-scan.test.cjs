@@ -67,7 +67,7 @@ test('Parses Gemini structured output including memo written on slip', async () 
       })
     });
     assert.equal(res.statusCode, 200);
-    assert.equal(capturedBody.model, 'gemini-helium');
+    assert.equal(capturedBody.model, 'gemini-3.1-flash-lite');
     assert.equal(capturedBody.store, false);
     assert.equal(capturedBody.response_format.mime_type, 'application/json');
 

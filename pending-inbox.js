@@ -268,7 +268,7 @@
         const img = new Image();
         img.onerror = () => reject(new Error('โหลดรูปไม่สำเร็จ'));
         img.onload = () => {
-          const maxSide = 2048;
+          const maxSide = 1280;
           let w = img.width;
           let h = img.height;
           if (w > maxSide || h > maxSide) {
@@ -280,7 +280,7 @@
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
           resolve({ base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' });
         };
         img.src = reader.result;
