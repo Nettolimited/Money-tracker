@@ -159,7 +159,7 @@ exports.handler = async function (event) {
     return { statusCode: 400, headers: CORS_HEADERS, body: JSON.stringify({ ok: false, error: 'Missing imageBase64' }) };
   }
 
-  const model = process.env.GEMINI_SLIP_MODEL || 'gemini-helium';
+  const model = process.env.GEMINI_SLIP_MODEL || 'gemini-3.1-flash-lite';
   const reqBody = {
     model,
     store: false,

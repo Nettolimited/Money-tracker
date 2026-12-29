@@ -1,8 +1,9 @@
 // ===== VERSION =====
 
 // For each user-facing release, bump APP_VERSION, add a CHANGELOG entry, and update the cache name in sw.js.
-const APP_VERSION = '7.0';
+const APP_VERSION = '7.1';
 const CHANGELOG = [
+  { v: '7.1', date: '29 ธ.ค. 69', note: '⚡ แก้ปัญหาอ่านสลิปขึ้น HTTP 502 (timeout) โดยเปลี่ยนเป็นโมเดลความเร็วสูง gemini-3.1-flash-lite และย่อรูปให้ส่งไวขึ้น' },
   { v: '7.0', date: '29 ธ.ค. 69', note: '🧾 อัปเกรดการอ่านใบเสร็จร้านค้า/ร้านอาหาร (McDonald\'s, Makro, 7-Eleven) ภาพคมชัดขึ้น 2048px สรุปรายการสินค้า และแยกหมวดหมู่แม่นยำขึ้น' },
   { v: '6.9', date: '29 ธ.ค. 69', note: '🛠️ แก้ตัวอ่านแจ้งเตือนให้รองรับ MAKE by KBank ("คุณโอน ฿370.00 ให้ ...") + แก้เวลาแสดงซ้ำในหน้ารายการ' },
   { v: '6.8', date: '29 ธ.ค. 69', note: '🔔 เพิ่มตัวเลข/จุดแจ้งเตือนบนไอคอนแอป (App Icon Badge) เมื่อมีรายการค้างในกล่องรอยืนยัน หรือเมื่อถึงเวลาเตือนแล้วยังไม่ได้จดรายการของวันนี้' },
