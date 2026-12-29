@@ -92,3 +92,15 @@ test('Parses English and mixed alerts from YouTrip, KTC, MAKE, and ttb', () => {
   assert.equal(mk.draft.amount, 50);
   assert.equal(mk.draft.accountHint, 'MAKE');
 });
+
+test('Parses real MAKE by KBank notification (คุณโอน ฿370.00 ให้ ...)', () => {
+  const res = parseNotification({
+    app: 'MAKE by KBank',
+    title: '💸 คุณโอน ฿370.00 ให้ พร...',
+    text: 'ให้ พรเกษม-เซ็นทรัล;'
+  }, { now: fixedNow });
+  assert.equal(res.ignored, false);
+  assert.equal(res.draft.type, 'expense');
+  assert.equal(res.draft.amount, 370);
+  assert.equal(res.draft.accountHint, 'MAKE');
+});

@@ -1,8 +1,9 @@
 // ===== VERSION =====
 
 // For each user-facing release, bump APP_VERSION, add a CHANGELOG entry, and update the cache name in sw.js.
-const APP_VERSION = '6.8';
+const APP_VERSION = '6.9';
 const CHANGELOG = [
+  { v: '6.9', date: '29 ธ.ค. 69', note: '🛠️ แก้ตัวอ่านแจ้งเตือนให้รองรับ MAKE by KBank ("คุณโอน ฿370.00 ให้ ...") + แก้เวลาแสดงซ้ำในหน้ารายการ' },
   { v: '6.8', date: '29 ธ.ค. 69', note: '🔔 เพิ่มตัวเลข/จุดแจ้งเตือนบนไอคอนแอป (App Icon Badge) เมื่อมีรายการค้างในกล่องรอยืนยัน หรือเมื่อถึงเวลาเตือนแล้วยังไม่ได้จดรายการของวันนี้' },
   { v: '6.7', date: '28 ธ.ค. 69', note: '🔧 แก้บั๊กกล่องรอยืนยันไม่แสดงรายการจาก MacroDroid (ดึงผ่าน Netlify API ตรง ไม่ติดสิทธิ์ Firebase rules)' },
   { v: '6.6', date: '28 ธ.ค. 69', note: '🔔 เชื่อม MacroDroid เข้ากล่องรอยืนยัน (Firebase /pendingInbox) แบบเรียลไทม์' },
@@ -626,7 +627,9 @@ function getCatEmoji(type, name) {
 
 function txHTML(t) {
   const emoji  = getCatEmoji(t.type, t.category);
-  const parts  = [t.time ? `${t.time} น.` : '', t.note, t.account].filter(Boolean);
+  const noteStr = String(t.note || '');
+  const showTime = t.time && !noteStr.includes(t.time);
+  const parts  = [showTime ? `${t.time} น.` : '', t.note, t.account].filter(Boolean);
   if (t.foreignAmount && t.foreignCurrency) {
     parts.unshift(`${t.foreignCurrency.toUpperCase()} ${fmt(t.foreignAmount)}`);
   }
