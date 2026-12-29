@@ -136,6 +136,7 @@
     const categoryHint = suggestCategory(type, combined, merchant);
     const date = localToday(opts.now);
     const time = extractTime(combined);
+    const splitHint = /(กับแฟน|หารแฟน|หารกับแฟน|หาร\s*2|แชร์กับแฟน|แชร์กัน|กองกลาง|split\s*bill)/i.test(combined);
 
     return {
       ignored: false,
@@ -148,6 +149,7 @@
         merchant,
         categoryHint,
         accountHint,
+        splitHint,
         date,
         time,
         note: merchant ? merchant : combined.slice(0, 80),

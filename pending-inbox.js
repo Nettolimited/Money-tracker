@@ -141,6 +141,33 @@
       const amtClass = d.type === 'income' ? 'income-color' : 'expense-color';
 
       const dateTimeLabel = [d.date, d.time ? `${d.time} น.` : ''].filter(Boolean).join(' ');
+      const totalAmt = Number(d.amount || 0);
+      const halfAmt = Math.round((totalAmt / 2) * 100) / 100;
+      const isExpense = d.type !== 'income';
+      const autoSplit = isExpense && Boolean(d.splitHint);
+
+      const splitHtml = isExpense ? `
+        <details class="inbox-split-details" ${autoSplit ? 'open' : ''} data-split-total="${totalAmt}">
+          <summary class="inbox-split-summary">💑 หารกับแฟน ${autoSplit ? '<span class="split-auto-tag">ตรวจพบจากโน้ต</span>' : ''}</summary>
+          <div class="inbox-split-body">
+            <label class="inbox-split-check">
+              <input type="checkbox" class="inbox-split-enabled" ${autoSplit ? 'checked' : ''}>
+              <span>เปิดโหมดหารบิลนี้ (ไม่ติ๊ก = จ่ายเองทั้งหมด)</span>
+            </label>
+            <div class="inbox-split-grid">
+              <select class="form-input inbox-split-payer" aria-label="คนจ่ายบิล">
+                <option value="me">เราจ่ายบิลนี้</option>
+                <option value="partner">แฟนจ่ายบิลนี้</option>
+              </select>
+              <div class="inbox-split-share-wrap">
+                <input type="number" step="0.01" min="0" max="${totalAmt}" class="form-input inbox-split-myshare" value="${halfAmt}" aria-label="ส่วนของเรา (บาท)" placeholder="ส่วนของเรา">
+                <button type="button" class="inbox-split-half" data-split-half="${totalAmt}">÷2</button>
+              </div>
+            </div>
+            <div class="inbox-split-preview"></div>
+          </div>
+        </details>
+      ` : '';
 
       return `
         <div class="inbox-item" data-inbox-id="${escapeText(d.id)}">
@@ -149,7 +176,7 @@
               <div class="inbox-item-title">${escapeText(d.note || d.merchant || 'รายการจากแจ้งเตือน')}</div>
               <div class="inbox-item-meta">${escapeText(d.sourceApp || 'แจ้งเตือน')} · ${escapeText(dateTimeLabel)}</div>
             </div>
-            <div class="inbox-item-amt ${amtClass}">${sign}฿${Number(d.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
+            <div class="inbox-item-amt ${amtClass}">${sign}฿${totalAmt.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
           </div>
           <div class="inbox-item-controls">
             <select class="form-input inbox-sel-cat" aria-label="หมวดหมู่">
@@ -159,6 +186,7 @@
               ${accounts.map(a => `<option value="${escapeText(a)}" ${a === selAcc ? 'selected' : ''}>${escapeText(a)}</option>`).join('')}
             </select>
           </div>
+          ${splitHtml}
           <div class="inbox-item-actions">
             <button type="button" class="inbox-btn-dismiss" data-inbox-dismiss="${escapeText(d.id)}">ลบออก</button>
             <button type="button" class="inbox-btn-approve" data-inbox-approve="${escapeText(d.id)}">✓ ยืนยันบันทึก</button>
@@ -166,6 +194,29 @@
         </div>
       `;
     }).join('');
+    listEl.querySelectorAll('.inbox-item').forEach(updateInboxSplitPreview);
+  }
+
+  function updateInboxSplitPreview(row) {
+    if (!row || !window.MoneyPartnerSplit) return;
+    const enabled = row.querySelector('.inbox-split-enabled')?.checked;
+    const details = row.querySelector('.inbox-split-details');
+    const preview = row.querySelector('.inbox-split-preview');
+    if (!preview || !details) return;
+    if (!enabled) {
+      preview.textContent = 'บันทึกเต็มจำนวนเป็นรายจ่ายส่วนตัว';
+      return;
+    }
+    const total = parseFloat(details.dataset.splitTotal) || 0;
+    const payer = row.querySelector('.inbox-split-payer')?.value || 'me';
+    const myShare = row.querySelector('.inbox-split-myshare')?.value;
+    const s = window.MoneyPartnerSplit.calcSplit({ total, payer, myShare });
+    if (!s) { preview.textContent = ''; return; }
+    const fmt = n => Math.abs(n).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    const oweText = s.delta > 0
+      ? `แฟนค้างเรา +฿${fmt(s.delta)}`
+      : (s.delta < 0 ? `เราค้างแฟน −฿${fmt(s.delta)}` : 'ไม่มียอดค้างกัน');
+    preview.textContent = `รายจ่ายจริงของเรา: ฿${fmt(s.myShare)} · ${oweText}`;
   }
 
   function approveDraft(id) {
@@ -183,15 +234,41 @@
       return;
     }
 
-    const tx = createTransaction({
+    let finalAmount = Number(d.amount);
+    let finalNote = d.note || d.merchant || 'จากแจ้งเตือน';
+    let split = null;
+    const splitOn = Boolean(d.type !== 'income' && row?.querySelector('.inbox-split-enabled')?.checked && window.MoneyPartnerSplit);
+    if (splitOn) {
+      const payer = row.querySelector('.inbox-split-payer')?.value || 'me';
+      const myShare = row.querySelector('.inbox-split-myshare')?.value;
+      const calc = window.MoneyPartnerSplit.calcSplit({ total: Number(d.amount), payer, myShare });
+      if (calc) {
+        finalAmount = calc.myShare;
+        split = {
+          total: calc.total,
+          payer: calc.payer,
+          myShare: calc.myShare,
+          partnerShare: calc.partnerShare,
+          settled: false
+        };
+        if (!finalNote.includes('หารกับแฟน')) {
+          finalNote = `${finalNote} (หารกับแฟนจาก ฿${calc.total.toLocaleString('th-TH', { maximumFractionDigits: 2 })})`;
+        }
+      }
+    }
+
+    const txFields = {
       type: d.type === 'income' ? 'income' : 'expense',
-      amount: Number(d.amount),
+      amount: finalAmount,
       category,
       account,
       date: d.date || (typeof todayStr === 'function' ? todayStr() : new Date().toISOString().slice(0, 10)),
       time: d.time || '',
-      note: d.note || d.merchant || 'จากแจ้งเตือน'
-    });
+      note: finalNote
+    };
+    if (split) txFields.split = split;
+
+    const tx = createTransaction(txFields);
 
     data.transactions.push(tx);
     saveData(data);
@@ -201,7 +278,7 @@
     saveDrafts(drafts);
     renderInboxList();
     if (typeof reRenderPage === 'function') reRenderPage();
-    if (typeof showToast === 'function') showToast('✓ บันทึกจากกล่องรอยืนยันแล้ว');
+    if (typeof showToast === 'function') showToast(split ? '✓ บันทึกและคำนวณยอดหารกับแฟนแล้ว' : '✓ บันทึกจากกล่องรอยืนยันแล้ว');
   }
 
   function dismissDraft(id) {
@@ -381,6 +458,17 @@
         approveDraft(approveBtn.dataset.inboxApprove);
         return;
       }
+      const halfBtn = e.target.closest('[data-split-half]');
+      if (halfBtn) {
+        const row = halfBtn.closest('.inbox-item');
+        const total = parseFloat(halfBtn.dataset.splitHalf) || 0;
+        const shareInput = row?.querySelector('.inbox-split-myshare');
+        const cb = row?.querySelector('.inbox-split-enabled');
+        if (shareInput) shareInput.value = String(Math.round((total / 2) * 100) / 100);
+        if (cb) cb.checked = true;
+        updateInboxSplitPreview(row);
+        return;
+      }
       const dismissBtn = e.target.closest('[data-inbox-dismiss]');
       if (dismissBtn) {
         dismissDraft(dismissBtn.dataset.inboxDismiss);
@@ -390,6 +478,22 @@
       if (e.target && e.target.id === 'inbox-slip-input') {
         handleSlipFiles(e.target.files);
         e.target.value = '';
+      }
+      if (e.target && e.target.matches('.inbox-split-enabled, .inbox-split-payer, .inbox-split-myshare')) {
+        const row = e.target.closest('.inbox-item');
+        if (e.target.matches('.inbox-split-payer, .inbox-split-myshare')) {
+          const cb = row?.querySelector('.inbox-split-enabled');
+          if (cb) cb.checked = true;
+        }
+        updateInboxSplitPreview(row);
+      }
+    });
+    document.addEventListener('input', e => {
+      if (e.target && e.target.matches('.inbox-split-myshare')) {
+        const row = e.target.closest('.inbox-item');
+        const cb = row?.querySelector('.inbox-split-enabled');
+        if (cb) cb.checked = true;
+        updateInboxSplitPreview(row);
       }
     });
     updateBadge();

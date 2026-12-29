@@ -224,6 +224,7 @@ exports.handler = async function (event) {
     const sourceLabel = isReceipt
       ? `ใบเสร็จ${merchant ? ` ${merchant}` : ''}`
       : (parsed.bank ? `สลิป ${parsed.bank}` : 'สลิปโอนเงิน');
+    const splitHint = /(กับแฟน|หารแฟน|หารกับแฟน|หาร\s*2|แชร์กับแฟน|แชร์กัน|กองกลาง|split\s*bill)/i.test(`${memo} ${merchant} ${itemsSummary}`);
 
     const draft = {
       id: 'slip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
@@ -236,6 +237,7 @@ exports.handler = async function (event) {
       memo,
       categoryHint: String(parsed.category_hint || '').trim(),
       accountHint: String(parsed.account_hint || parsed.bank || '').trim(),
+      splitHint,
       date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date || '') ? parsed.date : new Date().toISOString().slice(0, 10),
       time,
       note: note || (isReceipt ? 'จากใบเสร็จ' : 'จากรูปสลิป'),

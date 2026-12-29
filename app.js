@@ -1,8 +1,9 @@
 // ===== VERSION =====
 
 // For each user-facing release, bump APP_VERSION, add a CHANGELOG entry, and update the cache name in sw.js.
-const APP_VERSION = '7.1';
+const APP_VERSION = '7.2';
 const CHANGELOG = [
+  { v: '7.2', date: '29 ธ.ค. 69', note: '💑 เพิ่มโหมด "หารกับแฟน" (เท่ากัน/เราออกมากกว่า/แฟนจ่าย) ทั้งในกล่องรอยืนยันและหน้าเพิ่มรายการ พร้อมสรุปยอดค้างเคลียร์และปุ่มเคลียร์ยอดหน้าแรก' },
   { v: '7.1', date: '29 ธ.ค. 69', note: '⚡ แก้ปัญหาอ่านสลิปขึ้น HTTP 502 (timeout) โดยเปลี่ยนเป็นโมเดลความเร็วสูง gemini-3.1-flash-lite และย่อรูปให้ส่งไวขึ้น' },
   { v: '7.0', date: '29 ธ.ค. 69', note: '🧾 อัปเกรดการอ่านใบเสร็จร้านค้า/ร้านอาหาร (McDonald\'s, Makro, 7-Eleven) ภาพคมชัดขึ้น 2048px สรุปรายการสินค้า และแยกหมวดหมู่แม่นยำขึ้น' },
   { v: '6.9', date: '29 ธ.ค. 69', note: '🛠️ แก้ตัวอ่านแจ้งเตือนให้รองรับ MAKE by KBank ("คุณโอน ฿370.00 ให้ ...") + แก้เวลาแสดงซ้ำในหน้ารายการ' },
@@ -590,6 +591,37 @@ function renderDashboard() {
     : '<div class="empty-state"><div class="emoji">📭</div><p>ยังไม่มีรายการเดือนนี้</p></div>';
 
   renderMiniChart(txs);
+  renderPartnerBalanceStrip();
+}
+
+function renderPartnerBalanceStrip() {
+  const el = document.getElementById('partner-balance-strip');
+  if (!el || !window.MoneyPartnerSplit) return;
+  const bal = window.MoneyPartnerSplit.computePartnerBalance(getData().transactions || []);
+  if (!bal.unsettledCount || bal.net === 0) {
+    el.style.display = 'none';
+    el.innerHTML = '';
+    return;
+  }
+  el.style.display = 'flex';
+  el.innerHTML = `
+    <span>💑 ${bal.label} <small style="opacity:.75">(${bal.unsettledCount} รายการ)</small></span>
+    <button type="button" class="partner-strip-btn" onclick="settlePartnerBalance()">เคลียร์ยอด</button>
+  `;
+}
+
+function settlePartnerBalance() {
+  if (!window.MoneyPartnerSplit) return;
+  const data = getData();
+  const bal = window.MoneyPartnerSplit.computePartnerBalance(data.transactions || []);
+  if (!bal.unsettledCount) return;
+  if (!confirm(`ยืนยันเคลียร์ยอดกับแฟน (${bal.label}) เป็น ฿0 หรือไม่?`)) return;
+  data.transactions.forEach(t => {
+    if (t && t.split && !t.split.settled) t.split.settled = true;
+  });
+  saveData(data);
+  reRenderPage();
+  showToast('✓ เคลียร์ยอดกับแฟนเรียบร้อยแล้ว');
 }
 
 function renderMiniChart(txs) {
@@ -851,11 +883,44 @@ function saveVoiceExpenses(items) {
   showToast('✓ บันทึกแล้ว ' + transactions.length + ' รายการ (ดูสถานะ Cloud ที่หัวแอป)');
 }
 
+function _setFormSplitHalf() {
+  const rawAmt = (document.getElementById('form-amount')?.value || '').replace(/,/g, '');
+  const total = (_safeCalc(rawAmt) ?? parseFloat(rawAmt)) || 0;
+  const shareEl = document.getElementById('form-split-myshare');
+  const cbEl = document.getElementById('form-split-enabled');
+  if (shareEl && total > 0) shareEl.value = String(Math.round((total / 2) * 100) / 100);
+  if (cbEl) cbEl.checked = true;
+  _updateFormSplitPreview();
+}
+
+function _updateFormSplitPreview() {
+  const preview = document.getElementById('form-split-preview');
+  const cb = document.getElementById('form-split-enabled');
+  if (!preview || !window.MoneyPartnerSplit) return;
+  if (!cb || !cb.checked || state.addType !== 'expense') {
+    preview.textContent = 'บันทึกเต็มจำนวนเป็นรายจ่ายส่วนตัว';
+    return;
+  }
+  const rawAmt = (document.getElementById('form-amount')?.value || '').replace(/,/g, '');
+  const total = (_safeCalc(rawAmt) ?? parseFloat(rawAmt)) || 0;
+  if (total <= 0) {
+    preview.textContent = 'กรอกจำนวนเงินด้านบนก่อนครับ';
+    return;
+  }
+  const payer = document.getElementById('form-split-payer')?.value || 'me';
+  const myShare = document.getElementById('form-split-myshare')?.value;
+  const s = window.MoneyPartnerSplit.calcSplit({ total, payer, myShare });
+  if (!s) return;
+  const f = n => Math.abs(n).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const owe = s.delta > 0 ? `แฟนค้างเรา +฿${f(s.delta)}` : (s.delta < 0 ? `เราค้างแฟน −฿${f(s.delta)}` : 'ไม่มียอดค้างกัน');
+  preview.textContent = `รายจ่ายจริงของเรา: ฿${f(s.myShare)} · ${owe}`;
+}
+
 function saveTransaction() {
   const rawAmt = document.getElementById('form-amount').value.replace(/,/g, '');
-  const amount  = _safeCalc(rawAmt) ?? parseFloat(rawAmt);
+  let amount    = _safeCalc(rawAmt) ?? parseFloat(rawAmt);
   const date    = document.getElementById('form-date').value;
-  const note    = document.getElementById('form-note').value.trim();
+  let note      = document.getElementById('form-note').value.trim();
 
   let foreignCurrency = '';
   let foreignAmount = 0;
@@ -871,6 +936,27 @@ function saveTransaction() {
   if (!state.addAccount)      { alert('กรุณาเลือกวิธีการชำระเงิน'); return; }
   if (!date)                  { alert('กรุณาเลือกวันที่'); return; }
 
+  let splitObj = null;
+  const splitCb = document.getElementById('form-split-enabled');
+  if (splitCb && splitCb.checked && state.addType === 'expense' && window.MoneyPartnerSplit) {
+    const payer = document.getElementById('form-split-payer')?.value || 'me';
+    const myShare = document.getElementById('form-split-myshare')?.value;
+    const calc = window.MoneyPartnerSplit.calcSplit({ total: amount, payer, myShare });
+    if (calc) {
+      amount = calc.myShare;
+      splitObj = {
+        total: calc.total,
+        payer: calc.payer,
+        myShare: calc.myShare,
+        partnerShare: calc.partnerShare,
+        settled: false
+      };
+      if (!note.includes('หารกับแฟน')) {
+        note = `${note ? note + ' ' : ''}(หารกับแฟนจาก ฿${calc.total.toLocaleString('th-TH', { maximumFractionDigits: 2 })})`;
+      }
+    }
+  }
+
   const slipFile = _slipFile;
   _slipFile = null;
 
@@ -881,7 +967,8 @@ function saveTransaction() {
       data.transactions[idx] = {
         ...data.transactions[idx], type: state.addType, amount, category: state.addCat,
         account: state.addAccount || '', date, note,
-        foreignCurrency, foreignAmount, foreignRate
+        foreignCurrency, foreignAmount, foreignRate,
+        ...(splitObj ? { split: splitObj } : {})
       };
       if (slipFile) _uploadSlipBackground(state.editingId, slipFile);
     }
@@ -890,7 +977,8 @@ function saveTransaction() {
     data.transactions.push(createTransaction({
       id: txId, type: state.addType, amount, category: state.addCat,
       account: state.addAccount || '', date, note, slipUrl: '', createdAt: Date.now(),
-      foreignCurrency, foreignAmount, foreignRate
+      foreignCurrency, foreignAmount, foreignRate,
+      ...(splitObj ? { split: splitObj } : {})
     }));
     if (slipFile) _uploadSlipBackground(txId, slipFile);
   }
@@ -903,6 +991,12 @@ function saveTransaction() {
   }
 
   saveData(data);
+  if (splitCb) splitCb.checked = false;
+  const splitShareEl = document.getElementById('form-split-myshare');
+  if (splitShareEl) splitShareEl.value = '';
+  const splitDetails = document.getElementById('form-split-details');
+  if (splitDetails) splitDetails.open = false;
+  _updateFormSplitPreview();
   state.editingId    = null;
   state.addInstallId = null;
   state.shouldResetAddForm = true; // บันทึกแล้ว → ครั้งถัดไปที่ navigate มา ให้ reset
@@ -910,7 +1004,7 @@ function saveTransaction() {
   navigate('add');
   document.getElementById('main').scrollTop = 0;
   window.scrollTo(0, 0);
-  showToast('✓ บันทึกแล้ว!');
+  showToast(splitObj ? '✓ บันทึกและคำนวณยอดหารกับแฟนแล้ว!' : '✓ บันทึกแล้ว!');
 }
 
 async function _uploadSlipBackground(txId, file) {

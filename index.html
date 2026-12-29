@@ -78,6 +78,9 @@
         </button>
       </div>
 
+      <!-- Compact Partner Balance Strip (shown only when unsettled) -->
+      <div id="partner-balance-strip" class="partner-strip" style="display:none"></div>
+
       <!-- Forecast strip -->
       <div id="dash-forecast" class="forecast-strip">
         <div class="forecast-item">
@@ -160,6 +163,27 @@
           <label class="form-label">หมายเหตุ (ไม่บังคับ)</label>
           <input type="text" id="form-note" class="form-input" placeholder="เช่น ข้าวกลางวัน, ค่าน้ำมัน...">
         </div>
+
+        <details id="form-split-details" class="inbox-split-details" style="margin-bottom:12px">
+          <summary class="inbox-split-summary">💑 หารกับแฟน (ไม่บังคับ)</summary>
+          <div class="inbox-split-body">
+            <label class="inbox-split-check">
+              <input type="checkbox" id="form-split-enabled" onchange="_updateFormSplitPreview()">
+              <span>เปิดโหมดหารบิลนี้ (ไม่ติ๊ก = จ่ายเองทั้งหมด)</span>
+            </label>
+            <div class="inbox-split-grid">
+              <select id="form-split-payer" class="form-input" aria-label="คนจ่ายบิล" onchange="document.getElementById('form-split-enabled').checked=true;_updateFormSplitPreview()">
+                <option value="me">เราจ่ายบิลนี้</option>
+                <option value="partner">แฟนจ่ายบิลนี้</option>
+              </select>
+              <div class="inbox-split-share-wrap">
+                <input type="number" step="0.01" min="0" id="form-split-myshare" class="form-input" aria-label="ส่วนของเรา (บาท)" placeholder="ส่วนของเรา" oninput="document.getElementById('form-split-enabled').checked=true;_updateFormSplitPreview()">
+                <button type="button" class="inbox-split-half" onclick="_setFormSplitHalf()">÷2</button>
+              </div>
+            </div>
+            <div id="form-split-preview" class="inbox-split-preview"></div>
+          </div>
+        </details>
 
         <details class="more-options">
           <summary>ตัวเลือกเพิ่มเติม (วันที่, เครื่องคิดเลข, สลิป, เงินต่างประเทศ, ผ่อน)</summary>
@@ -1318,6 +1342,7 @@
 <script src="speech-transcript.js"></script>
 <script src="voice-entry.js"></script>
 <script src="notify-parser.js"></script>
+<script src="partner-split.js"></script>
 <script src="pending-inbox.js"></script>
 <script src="app-badge.js"></script>
 </body>
