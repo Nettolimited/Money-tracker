@@ -34,8 +34,8 @@
     { re: /promptpay|พร้อมเพย์/i, account: 'PromptPay' }
   ];
 
-  const INCOME_RE = /(เงินเข้า|รับเงิน|รับโอน|ได้รับเงิน|มีเงินเข้า|ฝากเงิน|รายการฝาก|เข้าบัญชี|รับชำระ|received|deposit|credited|refund|เงินคืน)/i;
-  const EXPENSE_RE = /(เงินออก|ออกจากบัญชี|ชำระ|จ่าย|โอนเงิน|โอนออก|หักบัญชี|ซื้อสินค้า|ตัดบัตร|ตัดเงิน|ถอนเงิน|ถอนจาก|รายการถอน|รายการจ่าย|รายการใช้จ่าย|รายการโอน|ยอดใช้จ่าย|ยอดชำระ|spent|paid|payment|purchase|transfer(?:red)?|withdraw(?:n)?|debited|charged)/i;
+  const INCOME_RE = /(เงินเข้า|รับเงิน|รับโอน|ได้รับเงิน|มีเงินเข้า|ฝากเงิน|รายการฝาก|เข้าบัญชี|รับชำระ|คุณได้รับ|received|deposit|credited|refund|เงินคืน)/i;
+  const EXPENSE_RE = /(เงินออก|ออกจากบัญชี|ชำระ|จ่าย|คุณโอน|โอนเงิน|โอนออก|โอนให้|\bโอน\b|หักบัญชี|ซื้อสินค้า|ตัดบัตร|ตัดเงิน|ถอนเงิน|ถอนจาก|รายการถอน|รายการจ่าย|รายการใช้จ่าย|รายการโอน|ยอดใช้จ่าย|ยอดชำระ|spent|paid|payment|purchase|transfer(?:red)?|withdraw(?:n)?|debited|charged)/i;
 
   function localToday(now) {
     const d = now instanceof Date ? now : new Date();
