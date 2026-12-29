@@ -8,18 +8,71 @@ const CORS_HEADERS = {
 const SLIP_SCHEMA = {
   type: 'object',
   properties: {
-    is_slip: { type: 'boolean', description: 'True if the image is a bank transfer slip, payment receipt, or e-wallet slip' },
-    type: { type: 'string', enum: ['expense', 'income'], description: 'Usually expense for outgoing transfer slip, income for incoming transfer receipt' },
-    amount: { type: 'number', description: 'Transfer or payment amount in THB' },
-    date: { type: 'string', description: 'Date in YYYY-MM-DD format (convert Thai Buddhist Era year e.g. 2569 -> 2026)' },
-    time: { type: 'string', description: 'Transaction time in 24-hour HH:mm format from the slip (e.g. 14:35), or empty string if missing' },
-    merchant: { type: 'string', description: 'Recipient or merchant name' },
-    memo: { type: 'string', description: 'Any memo/note typed in the slip field OR handwritten note added onto the slip image' },
-    bank: { type: 'string', description: 'Sending bank or wallet name e.g. K PLUS, SCB, Krungthai, TrueMoney' },
-    category_hint: { type: 'string', description: 'Best matching category from the provided list, or empty string' },
-    account_hint: { type: 'string', description: 'Best matching account from the provided list, or empty string' }
+    is_slip: {
+      type: 'boolean',
+      description: 'True if the image is ANY bank transfer slip, e-wallet slip, payment screenshot, tax invoice, or printed store/restaurant receipt (ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ / McDonald\'s / Makro / 7-Eleven / supermarket / cafe).'
+    },
+    doc_type: {
+      type: 'string',
+      enum: ['transfer_slip', 'store_receipt', 'other'],
+      description: 'transfer_slip for bank/e-wallet slip, store_receipt for printed/digital shop or restaurant receipt'
+    },
+    type: {
+      type: 'string',
+      enum: ['expense', 'income'],
+      description: 'store_receipt is always expense. Outgoing transfer slip is expense. Incoming transfer slip is income.'
+    },
+    amount: {
+      type: 'number',
+      description: 'Final paid total in THB (Grand Total / Total / Net Total / ยอดสุทธิ / รวมทั้งสิ้น / Amount Due). NEVER use Cash Received (เงินสดรับ) or Change (เงินทอน) or Subtotal before discount.'
+    },
+    date: {
+      type: 'string',
+      description: 'Transaction date in YYYY-MM-DD format (convert Thai Buddhist Era year e.g. 2569 -> 2026, or short year 69 -> 2026, 26 -> 2026). Empty string if unreadable.'
+    },
+    time: {
+      type: 'string',
+      description: 'Transaction time in 24-hour HH:mm format (e.g. 14:35). Empty string if unreadable.'
+    },
+    merchant: {
+      type: 'string',
+      description: 'Store, restaurant, or recipient name (e.g. McDonald\'s, Makro, 7-Eleven, Lotus\'s)'
+    },
+    items_summary: {
+      type: 'string',
+      description: 'Brief Thai summary of main items bought (e.g. "เบอร์เกอร์, เฟรนช์ฟรายส์, โค้ก" or "เนื้อสัตว์, ผักสด, ของใช้ในบ้าน"), max 80 chars. Empty string if transfer slip without items.'
+    },
+    memo: {
+      type: 'string',
+      description: 'Any memo/note typed in the slip field OR handwritten note added onto the image'
+    },
+    bank: {
+      type: 'string',
+      description: 'Bank, wallet, or payment method shown (e.g. K PLUS, SCB, PromptPay, Visa, Cash/เงินสด)'
+    },
+    category_hint: {
+      type: 'string',
+      description: 'MUST be ONE exact string chosen from the provided category list that best matches the memo, store name, and purchased items.'
+    },
+    account_hint: {
+      type: 'string',
+      description: 'MUST be ONE exact string chosen from the provided accounts list if identifiable (e.g. KBank, SCB, PromptPay, บัตรเครดิต, เงินสด), otherwise empty string.'
+    }
   },
-  required: ['is_slip', 'type', 'amount', 'date', 'time', 'merchant', 'memo', 'bank', 'category_hint', 'account_hint']
+  required: [
+    'is_slip',
+    'doc_type',
+    'type',
+    'amount',
+    'date',
+    'time',
+    'merchant',
+    'items_summary',
+    'memo',
+    'bank',
+    'category_hint',
+    'account_hint'
+  ]
 };
 
 function extractModelText(payload) {
@@ -39,17 +92,37 @@ function extractModelText(payload) {
   return chunks.join('').trim();
 }
 
-function buildPrompt(categories, accounts) {
-  const catList = Array.isArray(categories) && categories.length ? categories.join(', ') : 'อาหาร, กาแฟ/น้ำหวาน, เดินทาง, น้ำมัน, ของใช้, บิล/รายเดือน, อื่น ๆ';
-  const accList = Array.isArray(accounts) && accounts.length ? accounts.join(', ') : 'KBank, SCB, PromptPay, เงินสด';
+function buildPrompt(categories, accounts, expenseCategories, incomeCategories) {
+  const expList = Array.isArray(expenseCategories) && expenseCategories.length
+    ? expenseCategories
+    : (Array.isArray(categories) && categories.length ? categories : ['อาหาร', 'กาแฟ/น้ำหวาน', 'เดินทาง', 'น้ำมัน', 'ของใช้', 'บิล/รายเดือน', 'อื่น ๆ']);
+  const incList = Array.isArray(incomeCategories) && incomeCategories.length
+    ? incomeCategories
+    : ['เงินเดือน', 'รายได้อื่น ๆ'];
+  const accList = Array.isArray(accounts) && accounts.length
+    ? accounts
+    : ['KBank', 'SCB', 'PromptPay', 'เงินสด', 'บัตรเครดิต'];
+
   return [
-    'อ่านข้อมูลจากรูปสลิปโอนเงิน/ใบเสร็จภาษาไทยนี้ให้ครบถ้วนและตอบเป็น JSON ตาม schema เท่านั้น',
-    'สำคัญมาก: อ่าน "บันทึกช่วยจำ / Memo" ในสลิป รวมถึงข้อความหรือลายมือที่ผู้ใช้เขียนแปะ/โน้ตเพิ่มลงบนรูปสลิป ใส่ลงในช่อง memo',
-    'ถ้ามี memo ให้ใช้ memo เป็นข้อมูลหลักในการเลือก category_hint ให้ตรงที่สุด (เช่น "กาแฟ", "ข้าว", "น้ำมัน BRV")',
-    'แปลงปี พ.ศ. เป็น ค.ศ. ในช่อง date เช่น 2569 -> 2026',
-    'ดึงเวลาทำรายการในสลิปใส่ช่อง time รูปแบบ 24 ชั่วโมง HH:mm เช่น 14:35',
-    `หมวดหมู่ที่มีอยู่: ${catList}`,
-    `บัญชีที่มีอยู่: ${accList}`
+    'คุณคือผู้ช่วยอ่านสลิปโอนเงินและใบเสร็จรับเงินร้านค้า/ร้านอาหาร (ทั้งภาษาไทยและอังกฤษ) ตอบเป็น JSON ตาม schema เท่านั้น',
+    'รองรับทั้ง:',
+    '1) สลิปโอนเงิน/QR/e-wallet (K PLUS, SCB, MAKE, TrueMoney, ฯลฯ)',
+    '2) ใบเสร็จร้านค้า/ใบกำกับภาษีอย่างย่อ (McDonald\'s/แม็ค, Makro/แม็คโคร, 7-Eleven, Lotus\'s, Big C, ร้านอาหาร, คาเฟ่, ปั๊มน้ำมัน)',
+    '',
+    'กฎสำคัญในการอ่านยอดเงิน:',
+    '- ใช้ยอดที่จ่ายจริงสุทธิหลังหักส่วนลดเท่านั้น (Grand Total / Total / Net / ยอดสุทธิ / รวมทั้งสิ้น / Amount Due / ยอดชำระ)',
+    '- ห้ามนำยอด "เงินสดรับ (Cash / Tendered)", "เงินทอน (Change)", "VAT", หรือ "คะแนนสะสม" มาเป็น amount',
+    '- แปลงปี พ.ศ. เป็น ค.ศ. ในช่อง date เช่น 2569 -> 2026 หรือ 29/12/69 -> 2026-12-29',
+    '- ดึงเวลาทำรายการใส่ช่อง time รูปแบบ 24 ชั่วโมง HH:mm เช่น 14:35',
+    '',
+    'กฎสำคัญในการแยกหมวดหมู่ (category_hint):',
+    '- ต้องเลือกชื่อให้ "ตรงเป๊ะ" กับตัวเลือกที่มีอยู่ในรายการด้านล่าง ห้ามคิดชื่อหมวดหมู่ใหม่เอง',
+    '- ลำดับความสำคัญ: (1) โน้ต/memo ที่ผู้ใช้เขียนบนสลิป → (2) รายการสินค้าหลักในใบเสร็จ (items_summary) → (3) ชื่อร้านค้า (merchant)',
+    '- แนวทางช่วยแยก: McDonald\'s/เบอร์เกอร์/ร้านข้าว/อาหาร -> หมวดอาหาร; กาแฟ/ชานม/น้ำหวาน -> หมวดกาแฟ/น้ำหวาน; Makro/Big C/Lotus\'s/7-Eleven ถ้าส่วนใหญ่เป็นของใช้ในบ้าน -> หมวดของใช้ แต่ถ้าเป็นอาหาร/วัตถุดิบ -> หมวดอาหาร; ปตท./บางจาก/Shell -> หมวดน้ำมัน',
+    '',
+    `หมวดหมู่รายจ่ายที่มีอยู่ (เลือกตรงเป๊ะสำหรับ expense): ${expList.join(', ')}`,
+    `หมวดหมู่รายรับที่มีอยู่ (เลือกตรงเป๊ะสำหรับ income): ${incList.join(', ')}`,
+    `บัญชี/ช่องทางจ่ายที่มีอยู่ (เลือกตรงเป๊ะถ้าเห็นวิธีจ่ายบนใบเสร็จ/สลิป): ${accList.join(', ')}`
   ].join('\n');
 }
 
@@ -92,7 +165,10 @@ exports.handler = async function (event) {
     store: false,
     input: [
       { type: 'image', mime_type: mimeType, data: imageBase64 },
-      { type: 'text', text: buildPrompt(body.categories, body.accounts) }
+      {
+        type: 'text',
+        text: buildPrompt(body.categories, body.accounts, body.expenseCategories, body.incomeCategories)
+      }
     ],
     response_format: {
       type: 'text',
@@ -128,28 +204,41 @@ exports.handler = async function (event) {
       return {
         statusCode: 200,
         headers: CORS_HEADERS,
-        body: JSON.stringify({ ok: true, ignored: true, reason: 'not_a_slip' })
+        body: JSON.stringify({
+          ok: true,
+          ignored: true,
+          reason: !parsed.is_slip ? 'not_a_slip' : 'no_amount'
+        })
       };
     }
 
-    const noteParts = [parsed.memo, parsed.merchant].map(s => String(s || '').trim()).filter(Boolean);
-    const note = [...new Set(noteParts)].join(' · ');
+    const memo = String(parsed.memo || '').trim();
+    const merchant = String(parsed.merchant || '').trim();
+    const itemsSummary = String(parsed.items_summary || '').trim();
+    const noteParts = [memo, merchant, itemsSummary].filter(Boolean);
+    const note = [...new Set(noteParts)].join(' · ').slice(0, 140);
+
     const rawTime = String(parsed.time || '').trim();
     const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawTime) ? rawTime : '';
+    const isReceipt = parsed.doc_type === 'store_receipt';
+    const sourceLabel = isReceipt
+      ? `ใบเสร็จ${merchant ? ` ${merchant}` : ''}`
+      : (parsed.bank ? `สลิป ${parsed.bank}` : 'สลิปโอนเงิน');
 
     const draft = {
       id: 'slip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-      source: 'slip',
-      sourceApp: parsed.bank ? `สลิป ${parsed.bank}` : 'สลิปโอนเงิน',
-      type: parsed.type === 'income' ? 'income' : 'expense',
+      source: isReceipt ? 'receipt' : 'slip',
+      sourceApp: sourceLabel,
+      type: parsed.type === 'income' && !isReceipt ? 'income' : 'expense',
       amount: Math.round(Number(parsed.amount) * 100) / 100,
-      merchant: String(parsed.merchant || '').trim(),
-      memo: String(parsed.memo || '').trim(),
+      merchant,
+      itemsSummary,
+      memo,
       categoryHint: String(parsed.category_hint || '').trim(),
       accountHint: String(parsed.account_hint || parsed.bank || '').trim(),
       date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date || '') ? parsed.date : new Date().toISOString().slice(0, 10),
       time,
-      note: note || 'จากรูปสลิป',
+      note: note || (isReceipt ? 'จากใบเสร็จ' : 'จากรูปสลิป'),
       createdAt: new Date().toISOString()
     };
 

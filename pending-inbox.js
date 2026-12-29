@@ -268,7 +268,7 @@
         const img = new Image();
         img.onerror = () => reject(new Error('โหลดรูปไม่สำเร็จ'));
         img.onload = () => {
-          const maxSide = 1280;
+          const maxSide = 2048;
           let w = img.width;
           let h = img.height;
           if (w > maxSide || h > maxSide) {
@@ -280,7 +280,7 @@
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
           resolve({ base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' });
         };
         img.src = reader.result;
@@ -300,17 +300,25 @@
     const drafts = loadDrafts();
     let added = 0;
     let skipped = 0;
+    let lastSkipReason = '';
     let missingKey = false;
 
     if (btn) btn.disabled = true;
     for (let i = 0; i < files.length; i++) {
-      if (status) status.textContent = `กำลังอ่านสลิป ${i + 1}/${files.length} ด้วย Gemini...`;
+      if (status) status.textContent = `กำลังอ่านสลิป/ใบเสร็จ ${i + 1}/${files.length} ด้วย Gemini...`;
       try {
         const { base64, mimeType } = await compressImageToBase64(files[i]);
         const resp = await fetch('/.netlify/functions/slip-scan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64: base64, mimeType, categories, accounts })
+          body: JSON.stringify({
+            imageBase64: base64,
+            mimeType,
+            categories,
+            expenseCategories: expCats,
+            incomeCategories: incCats,
+            accounts
+          })
         });
         const json = await resp.json().catch(() => ({}));
         if (resp.status === 503 || json.code === 'MISSING_API_KEY') {
@@ -322,9 +330,11 @@
           added++;
         } else {
           skipped++;
+          lastSkipReason = json.reason || json.error || `HTTP ${resp.status}`;
         }
       } catch (e) {
         skipped++;
+        lastSkipReason = 'เชื่อมต่อไม่สำเร็จ';
       }
     }
     if (btn) btn.disabled = false;
@@ -336,9 +346,14 @@
       if (missingKey) {
         status.textContent = 'ยังไม่ได้ตั้งค่า GEMINI_API_KEY ใน Netlify ครับ (ดูวิธีใน INBOX_SETUP.md)';
       } else if (added > 0) {
-        status.textContent = `อ่านสลิปเข้ากล่องแล้ว ${added} ใบ${skipped ? ` (ข้าม ${skipped} รูป)` : ''}`;
+        status.textContent = `อ่านสลิป/ใบเสร็จเข้ากล่องแล้ว ${added} รูป${skipped ? ` (ข้าม ${skipped} รูป)` : ''}`;
       } else {
-        status.textContent = `ไม่พบรายการเงินในรูปที่เลือก (ข้าม ${skipped} รูป)`;
+        const reasonText = lastSkipReason === 'no_amount'
+          ? 'อ่านยอดเงินสุทธิไม่ชัดเจน ลองถ่ายให้สว่างและเห็นยอดรวมชัดขึ้นครับ'
+          : (lastSkipReason === 'not_a_slip'
+            ? 'ระบบไม่มองว่าเป็นใบเสร็จ/สลิป ลองถ่ายเต็มใบให้เห็นชื่อร้านและยอดรวมครับ'
+            : `(${lastSkipReason})`);
+        status.textContent = `ไม่พบรายการเงินในรูปที่เลือก ${reasonText}`;
       }
     }
   }
