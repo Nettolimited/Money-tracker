@@ -1,4 +1,5 @@
 const { parseNotification } = require('../../notify-parser.js');
+const wp = require('./_webpush.js');
 
 const CORS_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -109,6 +110,8 @@ exports.handler = async function (event) {
     };
   }
 
+  result.draft.date = wp.getBangkokNow().dateStr;
+
   // Push parsed draft directly to Firebase RTDB node /pendingInbox/{id} (sibling of /appData)
   // Set FIREBASE_DB_URL and FIREBASE_DB_AUTH in Netlify env vars if your rules require auth.
   let stored = false;
@@ -133,6 +136,11 @@ exports.handler = async function (event) {
     }
   }
 
+  let push = { sent: 0 };
+  if (stored) {
+    push = await wp.triggerPushAll().catch(() => ({ sent: 0 }));
+  }
+
   return {
     statusCode: 200,
     headers: CORS_HEADERS,
@@ -140,6 +148,7 @@ exports.handler = async function (event) {
       ok: true,
       ignored: false,
       stored,
+      pushSent: push.sent || 0,
       ...(storeError ? { storeError } : {}),
       draft: result.draft
     })

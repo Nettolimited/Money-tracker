@@ -1,8 +1,9 @@
 // ===== VERSION =====
 
 // For each user-facing release, bump APP_VERSION, add a CHANGELOG entry, and update the cache name in sw.js.
-const APP_VERSION = '6.7';
+const APP_VERSION = '6.8';
 const CHANGELOG = [
+  { v: '6.8', date: '29 ธ.ค. 69', note: '🔔 เพิ่มตัวเลข/จุดแจ้งเตือนบนไอคอนแอป (App Icon Badge) เมื่อมีรายการค้างในกล่องรอยืนยัน หรือเมื่อถึงเวลาเตือนแล้วยังไม่ได้จดรายการของวันนี้' },
   { v: '6.7', date: '28 ธ.ค. 69', note: '🔧 แก้บั๊กกล่องรอยืนยันไม่แสดงรายการจาก MacroDroid (ดึงผ่าน Netlify API ตรง ไม่ติดสิทธิ์ Firebase rules)' },
   { v: '6.6', date: '28 ธ.ค. 69', note: '🔔 เชื่อม MacroDroid เข้ากล่องรอยืนยัน (Firebase /pendingInbox) แบบเรียลไทม์' },
   { v: '6.5', date: '28 ธ.ค. 69', note: '🕒 เก็บและแสดงวัน-เวลาจากสลิปและแจ้งเตือนอัตโนมัติ (HH:mm น.) พร้อมแสดงเวลาในรายการ' },
@@ -2471,6 +2472,38 @@ function renderSettings() {
       </div>
     </div>
 
+    <div class="card" id="push-settings-card">
+      <div class="section-title">🔔 แจ้งเตือน & Badge บนไอคอน</div>
+      <div class="setting-item">
+        <span style="font-size:20px">📱</span>
+        <span class="setting-name">แจ้งเตือน & ตัวเลขบนไอคอนแอป</span>
+        <label class="switch">
+          <input type="checkbox" id="push-enable-toggle" onchange="window.togglePushSubscription && window.togglePushSubscription(this.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="setting-item">
+        <span style="font-size:20px">📝</span>
+        <span class="setting-name">เตือนเมื่อวันนี้ยังไม่ได้จด</span>
+        <label class="switch">
+          <input type="checkbox" id="push-daily-toggle" checked onchange="window.saveReminderPreference && window.saveReminderPreference()">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="setting-item" style="border-bottom:none">
+        <span style="font-size:20px">🕘</span>
+        <span class="setting-name">เวลาเตือนรายวัน</span>
+        <select id="push-daily-hour" class="form-input" style="width:96px;padding:8px" onchange="window.saveReminderPreference && window.saveReminderPreference()">
+          ${[18,19,20,21,22,23].map(h => `<option value="${h}" ${h===21?'selected':''}>${String(h).padStart(2,'0')}:00 น.</option>`).join('')}
+        </select>
+      </div>
+      <button type="button" class="btn-secondary" style="width:100%;margin-top:8px;font-size:13px" onclick="window.sendTestPushNotification && window.sendTestPushNotification()">🔔 ทดสอบแจ้งเตือน & Badge</button>
+      <div id="push-settings-status" style="font-size:12px;color:var(--primary);font-weight:600;margin-top:8px"></div>
+      <div style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.5">
+        แนะนำบน Samsung: กดเมนู Chrome ⋮ → <b>ติดตั้งแอป (Install app)</b> เพื่อให้ไอคอนหน้าโฮมแสดงจุด/ตัวเลข Badge ได้เต็มรูปแบบ
+      </div>
+    </div>
+
     <div class="card">
       <div class="section-title">การแสดงผล</div>
       <div class="setting-item">
@@ -2564,6 +2597,7 @@ function renderSettings() {
           </div>
         </div>`).join('')}
     </div>`;
+  if (typeof window.hydratePushSettingsCard === 'function') window.hydratePushSettingsCard();
 }
 
 // ---- Category CRUD ----
@@ -3445,6 +3479,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Start
   navigate('dashboard');
   updateHeaderTitle();
+  if (typeof window.handleLaunchTarget === 'function') window.handleLaunchTarget();
+  if (typeof window.syncAppBadge === 'function') window.syncAppBadge();
 
   // Swipe navigation
   const mainEl = document.getElementById('main');

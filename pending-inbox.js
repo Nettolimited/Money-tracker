@@ -119,6 +119,7 @@
       el.textContent = count > 0 ? String(count) : '';
       el.style.display = count > 0 ? 'inline-flex' : 'none';
     });
+    if (typeof window.syncAppBadge === 'function') window.syncAppBadge();
   }
 
   function renderInboxList() {
@@ -383,6 +384,7 @@
   window.openPendingInbox = openPendingInbox;
   window.closePendingInbox = closePendingInbox;
   window.updateInboxBadge = updateBadge;
+  window.getPendingInboxCount = () => loadDrafts().length;
   window.addInboxDraft = function (draft) {
     const drafts = loadDrafts();
     drafts.unshift(draft);
