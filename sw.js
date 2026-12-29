@@ -1,4 +1,4 @@
-const CACHE = 'finance-v81';
+const CACHE = 'finance-v82';
 const FILES = [
   './index.html',
   './style.css',
@@ -7,6 +7,7 @@ const FILES = [
   './voice-entry.js',
   './speech-transcript.js',
   './notify-parser.js',
+  './partner-split.js',
   './pending-inbox.js',
   './app-badge.js',
   './manifest.json',
