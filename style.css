@@ -819,5 +819,16 @@ body {
   font-weight: 600;
   color: var(--primary);
 }
+.inbox-item-actions { flex-wrap: wrap; }
+.inbox-btn-payback {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
 
 

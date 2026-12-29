@@ -40,7 +40,13 @@
     let net = 0;
     let unsettledCount = 0;
     for (const tx of list) {
-      if (!tx || !tx.split || tx.split.settled) continue;
+      if (!tx) continue;
+      if (tx.splitSettlement && !tx.splitSettlement.settled) {
+        const payAmt = round2(tx.splitSettlement.amount);
+        if (payAmt !== 0) net = round2(net - payAmt);
+        continue;
+      }
+      if (!tx.split || tx.split.settled) continue;
       const s = tx.split;
       const delta = s.payer === 'partner'
         ? -round2(s.myShare)
@@ -50,6 +56,7 @@
         unsettledCount++;
       }
     }
+    if (Math.abs(net) < 0.01) net = 0;
     let label = 'เคลียร์ครบแล้ว ฿0';
     if (net > 0) label = `แฟนค้างเรา ฿${net.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
     else if (net < 0) label = `เราค้างแฟน ฿${Math.abs(net).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;

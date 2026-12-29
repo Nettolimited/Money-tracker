@@ -43,3 +43,19 @@ test('Detects shared/split keywords from Thai slip memos and notifications', () 
   assert.equal(ps.detectSplitHint('โอนเข้ากองกลาง'), true);
   assert.equal(ps.detectSplitHint('ข้าวเที่ยงร้านป้าดา'), false);
 });
+
+test('Subtracts 1-tap partner payback settlements accurately (partial and full)', () => {
+  const partial = ps.computePartnerBalance([
+    { split: { total: 500, payer: 'me', myShare: 250, partnerShare: 250, settled: false } },
+    { type: 'settlement', amount: 0, splitSettlement: { amount: 100, settled: false } }
+  ]);
+  assert.equal(partial.net, 150);
+  assert.match(partial.label, /แฟนค้างเรา ฿150/);
+
+  const full = ps.computePartnerBalance([
+    { split: { total: 500, payer: 'me', myShare: 250, partnerShare: 250, settled: false } },
+    { type: 'settlement', amount: 0, splitSettlement: { amount: 250, settled: false } }
+  ]);
+  assert.equal(full.net, 0);
+  assert.match(full.label, /เคลียร์ครบแล้ว/);
+});

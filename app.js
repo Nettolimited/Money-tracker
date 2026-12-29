@@ -1,8 +1,9 @@
 // ===== VERSION =====
 
 // For each user-facing release, bump APP_VERSION, add a CHANGELOG entry, and update the cache name in sw.js.
-const APP_VERSION = '7.2';
+const APP_VERSION = '7.3';
 const CHANGELOG = [
+  { v: '7.3', date: '29 ธ.ค. 69', note: '💸 เพิ่มปุ่มกดครั้งเดียว "💑 แฟนโอนคืน" บนแจ้งเตือนเงินเข้าในกล่องรอยืนยัน เพื่อหักยอดค้างอัตโนมัติโดยไม่นับเป็นรายรับเกินจริง' },
   { v: '7.2', date: '29 ธ.ค. 69', note: '💑 เพิ่มโหมด "หารกับแฟน" (เท่ากัน/เราออกมากกว่า/แฟนจ่าย) ทั้งในกล่องรอยืนยันและหน้าเพิ่มรายการ พร้อมสรุปยอดค้างเคลียร์และปุ่มเคลียร์ยอดหน้าแรก' },
   { v: '7.1', date: '29 ธ.ค. 69', note: '⚡ แก้ปัญหาอ่านสลิปขึ้น HTTP 502 (timeout) โดยเปลี่ยนเป็นโมเดลความเร็วสูง gemini-3.1-flash-lite และย่อรูปให้ส่งไวขึ้น' },
   { v: '7.0', date: '29 ธ.ค. 69', note: '🧾 อัปเกรดการอ่านใบเสร็จร้านค้า/ร้านอาหาร (McDonald\'s, Makro, 7-Eleven) ภาพคมชัดขึ้น 2048px สรุปรายการสินค้า และแยกหมวดหมู่แม่นยำขึ้น' },
@@ -618,6 +619,7 @@ function settlePartnerBalance() {
   if (!confirm(`ยืนยันเคลียร์ยอดกับแฟน (${bal.label}) เป็น ฿0 หรือไม่?`)) return;
   data.transactions.forEach(t => {
     if (t && t.split && !t.split.settled) t.split.settled = true;
+    if (t && t.splitSettlement && !t.splitSettlement.settled) t.splitSettlement.settled = true;
   });
   saveData(data);
   reRenderPage();
@@ -660,6 +662,20 @@ function getCatEmoji(type, name) {
 }
 
 function txHTML(t) {
+  if (t.type === 'settlement' && t.splitSettlement) {
+    const amt = Number(t.splitSettlement.amount) || 0;
+    const subText = [t.time ? `${t.time} น.` : '', t.note || 'หักยอดค้างกับแฟน', t.account].filter(Boolean).join(' · ')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    return `
+      <div class="tx-item">
+        <div class="tx-icon" style="background:var(--primary-light)">💑</div>
+        <div class="tx-info">
+          <div class="tx-cat">แฟนโอนคืน (หักยอดค้าง)</div>
+          <div class="tx-sub">${subText}</div>
+        </div>
+        <div class="tx-amount" style="color:var(--primary)">฿${fmt(amt)}</div>
+      </div>`;
+  }
   const emoji  = getCatEmoji(t.type, t.category);
   const noteStr = String(t.note || '');
   const showTime = t.time && !noteStr.includes(t.time);

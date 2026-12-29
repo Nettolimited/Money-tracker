@@ -189,6 +189,7 @@
           ${splitHtml}
           <div class="inbox-item-actions">
             <button type="button" class="inbox-btn-dismiss" data-inbox-dismiss="${escapeText(d.id)}">ลบออก</button>
+            ${!isExpense ? `<button type="button" class="inbox-btn-payback" data-inbox-payback="${escapeText(d.id)}">💑 แฟนโอนคืน</button>` : ''}
             <button type="button" class="inbox-btn-approve" data-inbox-approve="${escapeText(d.id)}">✓ ยืนยันบันทึก</button>
           </div>
         </div>
@@ -279,6 +280,42 @@
     renderInboxList();
     if (typeof reRenderPage === 'function') reRenderPage();
     if (typeof showToast === 'function') showToast(split ? '✓ บันทึกและคำนวณยอดหารกับแฟนแล้ว' : '✓ บันทึกจากกล่องรอยืนยันแล้ว');
+  }
+
+  function approvePartnerPayback(id) {
+    const drafts = loadDrafts();
+    const idx = drafts.findIndex(d => d.id === id);
+    if (idx === -1) return;
+    const d = drafts[idx];
+    const row = document.querySelector(`[data-inbox-id="${CSS.escape(id)}"]`);
+    const account = row?.querySelector('.inbox-sel-acc')?.value || d.accountHint || 'เงินสด';
+    const data = typeof getData === 'function' ? getData() : null;
+    if (!data || typeof createTransaction !== 'function' || typeof saveData !== 'function') {
+      if (typeof showToast === 'function') showToast('ยังไม่พร้อมบันทึก กรุณารอโหลดข้อมูล');
+      return;
+    }
+
+    const amt = Math.round((Number(d.amount) || 0) * 100) / 100;
+    const tx = createTransaction({
+      type: 'settlement',
+      amount: 0,
+      category: 'แฟนโอนคืน',
+      account,
+      date: d.date || (typeof todayStr === 'function' ? todayStr() : new Date().toISOString().slice(0, 10)),
+      time: d.time || '',
+      note: d.note || `แฟนโอนคืน ฿${amt.toLocaleString('th-TH', { maximumFractionDigits: 2 })}`,
+      splitSettlement: { amount: amt, settled: false }
+    });
+
+    data.transactions.push(tx);
+    saveData(data);
+
+    if (d._remote) removeRemoteDraft(id);
+    drafts.splice(idx, 1);
+    saveDrafts(drafts);
+    renderInboxList();
+    if (typeof reRenderPage === 'function') reRenderPage();
+    if (typeof showToast === 'function') showToast(`✓ หักยอดแฟนโอนคืน ฿${amt.toLocaleString('th-TH', { maximumFractionDigits: 2 })} แล้ว`);
   }
 
   function dismissDraft(id) {
@@ -451,6 +488,11 @@
       }
       if (e.target.closest('#inbox-parse-btn')) {
         parsePastedText();
+        return;
+      }
+      const paybackBtn = e.target.closest('[data-inbox-payback]');
+      if (paybackBtn) {
+        approvePartnerPayback(paybackBtn.dataset.inboxPayback);
         return;
       }
       const approveBtn = e.target.closest('[data-inbox-approve]');
