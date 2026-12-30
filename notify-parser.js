@@ -8,11 +8,14 @@
   const PROMO_PATTERNS = [
     /\botp\b/i,
     /รหัสยืนยัน/,
+    /\bpromotion\b/i,
     /โปรโมชัน|โปรโมชั่น/,
-    /ส่วนลด|คูปอง|แคชแบ็ก|cashback/i,
+    /ส่วนลด|คูปอง|cashback\s*offer/i,
+    /แลกรับเครดิตเงินคืน|คะแนนสะสมเพียงพอ|แลกเลยคลิก|ใช้เท่าที่จำเป็น|ดอกเบี้ย\s*\d+%/i,
     /รับสิทธิ์|สิทธิพิเศษ|ลุ้นรับ/,
     /ช้อปครบ|สมัครบัตร|สินเชื่อ|ผ่อน\s*0%/,
-    /อัปเดตเวอร์ชัน|ปรับปรุงระบบ/
+    /อัปเดตเวอร์ชัน|ปรับปรุงระบบ/,
+    /uchoose\.onelink\.me/i
   ];
 
   const BANK_HINTS = [
@@ -34,8 +37,9 @@
     { re: /promptpay|พร้อมเพย์/i, account: 'PromptPay' }
   ];
 
+  const CASHBACK_INCOME_RE = /(?:card\s*benefit|คุณได้รับเครดิตเงินคืน|ได้รับเครดิตเงินคืน|เครดิตเงินคืน\s+[0-9,]+(?:\.[0-9]{1,2})?\s*บาท)/i;
   const INCOME_RE = /(เงินเข้า|รับเงิน|รับโอน|ได้รับเงิน|มีเงินเข้า|ฝากเงิน|รายการฝาก|เข้าบัญชี|รับชำระ|คุณได้รับ|received|deposit|credited|refund|เงินคืน)/i;
-  const EXPENSE_RE = /(เงินออก|ออกจากบัญชี|ชำระ|จ่าย|คุณโอน|โอนเงิน|โอนออก|โอนให้|\bโอน\b|หักบัญชี|ซื้อสินค้า|ตัดบัตร|ตัดเงิน|ถอนเงิน|ถอนจาก|รายการถอน|รายการจ่าย|รายการใช้จ่าย|รายการโอน|ยอดใช้จ่าย|ยอดชำระ|spent|paid|payment|purchase|transfer(?:red)?|withdraw(?:n)?|debited|charged)/i;
+  const EXPENSE_RE = /(spending|ขอบคุณที่ใช้บัตร|เงินออก|ออกจากบัญชี|ชำระ|จ่าย|คุณโอน|โอนเงิน|โอนออก|โอนให้|\bโอน\b|หักบัญชี|ซื้อสินค้า|ตัดบัตร|ตัดเงิน|ถอนเงิน|ถอนจาก|รายการถอน|รายการจ่าย|รายการใช้จ่าย|รายการโอน|ยอดใช้จ่าย|ยอดชำระ|spent|paid|payment|purchase|transfer(?:red)?|withdraw(?:n)?|debited|charged)/i;
 
   function localToday(now) {
     const d = now instanceof Date ? now : new Date();
@@ -45,9 +49,31 @@
     return `${y}-${m}-${day}`;
   }
 
+  function extractDate(text, now) {
+    const normalized = String(text || '').replace(/[๐-๙]/g, ch => String(ch.charCodeAt(0) - 0x0E50));
+    const m = normalized.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+    if (m) {
+      const day = String(parseInt(m[1], 10)).padStart(2, '0');
+      const month = String(parseInt(m[2], 10)).padStart(2, '0');
+      let year = parseInt(m[3], 10);
+      if (year > 2400) year -= 543;
+      if (parseInt(month, 10) >= 1 && parseInt(month, 10) <= 12 && parseInt(day, 10) >= 1 && parseInt(day, 10) <= 31) {
+        return `${year}-${month}-${day}`;
+      }
+    }
+    return localToday(now);
+  }
+
   function extractAmount(text) {
     const normalized = String(text || '').replace(/[๐-๙]/g, ch => String(ch.charCodeAt(0) - 0x0E50));
+    // Prefer explicit cashback amount on CARD BENEFIT alerts
+    const cbMatch = normalized.match(/เครดิตเงินคืน\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\s*(?:บาท|บ\.|thb)/i);
+    if (cbMatch && cbMatch[1] && CASHBACK_INCOME_RE.test(normalized)) {
+      const v = parseFloat(cbMatch[1].replace(/,/g, ''));
+      if (Number.isFinite(v) && v > 0) return Math.round(v * 100) / 100;
+    }
     const patterns = [
+      /(?:ยอด|จำนวน(?:เงิน)?)\s*[:\-]?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\s*(?:บาท|บ\.|thb)/i,
       /([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\s*(?:บาท|บ\.|thb)/i,
       /(?:฿|thb)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/i,
       /(?:จำนวน(?:เงิน)?|ยอด(?:เงิน|ใช้จ่าย|ชำระ)?|จ่าย(?:เงิน)?|โอน(?:เงิน)?|รับ(?:เงิน|โอน)?|ชำระ(?:เงิน)?|เงินเข้า|เงินออก|หัก(?:บัญชี)?|ตัดบัตร|ถอน(?:เงิน)?|spent|paid|payment|purchase|amount|transfer(?:red)?)\s*(?:of|:|-)?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)\b/i
@@ -63,13 +89,22 @@
   }
 
   function extractMerchant(text) {
+    const str = String(text || '');
+    // Match UCHOOSE format: "X-9362@SHOPEEPAY*SHOPEE ยอด"
+    const atMatch = str.match(/@([^\s\n]+?)(?:\s+(?:ยอด|จำนวน|วันที่|เวลา)|$)/i);
+    if (atMatch && atMatch[1]) return atMatch[1].trim();
+
+    // Match cashback merchant: "จากยอดใช้จ่ายที่ SHOPEEPAY*SHOPEE วันที่"
+    const spendAt = str.match(/จากยอดใช้จ่ายที่\s+([^\n\r]+?)(?:\s+(?:วันที่|เวลา|จำนวน|ยอด)|$)/i);
+    if (spendAt && spendAt[1]) return spendAt[1].trim();
+
     const patterns = [
       /(?:ไปยัง|ที่ร้าน|ที่|ให้แก่|ให้|ร้าน|merchant|to)\s+([^\n\r]+?)(?:\s+(?:จำนวน|ยอด|เมื่อ|วันที่|เวลา|คงเหลือ|ผ่าน|ref|รหัส)|$)/i
     ];
     for (const re of patterns) {
-      const m = String(text || '').match(re);
+      const m = str.match(re);
       if (m && m[1]) {
-        const cleaned = m[1].replace(/^(?:บจก\.|หจก\.)\s*/i, '').trim().replace(/[.,:]+$/, '');
+        const cleaned = m[1].replace(/^(?:บจก\.|หจก\.)\s*/i, '').trim().replace(/[.,:;]+$/, '');
         if (cleaned.length >= 2 && cleaned.length <= 60) return cleaned;
       }
     }
@@ -84,7 +119,8 @@
     return '';
   }
 
-  function suggestCategory(type, text, merchant) {
+  function suggestCategory(type, text, merchant, isCashback) {
+    if (isCashback) return 'เครดิตเงินคืน';
     if (type === 'income') return 'เงินเดือน';
     const hay = `${text || ''} ${merchant || ''}`.toLowerCase();
     if (/กาแฟ|amazon|อเมซอน|อะเมซอน|starbucks|ชานม|cafe|น้ำปั่น|โกโก้/.test(hay)) return 'กาแฟ/น้ำหวาน';
@@ -126,17 +162,22 @@
     const amount = extractAmount(combined);
     if (!amount) return { ignored: true, reason: 'no_amount' };
 
-    const isInc = INCOME_RE.test(combined);
-    const isExp = EXPENSE_RE.test(combined);
+    const isCashback = CASHBACK_INCOME_RE.test(combined);
+    const isInc = isCashback || INCOME_RE.test(combined);
+    const isExp = !isCashback && EXPENSE_RE.test(combined);
     if (!isInc && !isExp) return { ignored: true, reason: 'not_transaction' };
 
-    const type = isInc && !isExp ? 'income' : 'expense';
+    const type = isCashback || (isInc && !isExp) ? 'income' : 'expense';
     const merchant = extractMerchant(combined);
     const accountHint = detectAccount(combined, appName);
-    const categoryHint = suggestCategory(type, combined, merchant);
-    const date = localToday(opts.now);
+    const categoryHint = suggestCategory(type, combined, merchant, isCashback);
+    const date = extractDate(combined, opts.now);
     const time = extractTime(combined);
-    const splitHint = /(กับแฟน|หารแฟน|หารกับแฟน|หาร\s*2|แชร์กับแฟน|แชร์กัน|กองกลาง|split\s*bill)/i.test(combined);
+    const splitHint = !isCashback && /(กับแฟน|หารแฟน|หารกับแฟน|หาร\s*2|แชร์กับแฟน|แชร์กัน|กองกลาง|split\s*bill)/i.test(combined);
+
+    const note = isCashback
+      ? `เครดิตเงินคืน${merchant ? ` · ${merchant}` : ''}`
+      : (merchant ? merchant : combined.slice(0, 80));
 
     return {
       ignored: false,
@@ -152,7 +193,7 @@
         splitHint,
         date,
         time,
-        note: merchant ? merchant : combined.slice(0, 80),
+        note,
         rawText: combined.slice(0, 240),
         createdAt: new Date().toISOString()
       }
@@ -162,6 +203,7 @@
   return {
     parseNotification,
     extractAmount,
+    extractDate,
     extractTime,
     extractMerchant,
     detectAccount,
