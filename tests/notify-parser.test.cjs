@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseNotification } = require('../notify-parser.js');
+const { parseNotification, matchAccountToApp } = require('../notify-parser.js');
 
 const fixedNow = new Date('2026-12-28T10:00:00+07:00');
 
@@ -136,4 +136,20 @@ test('Handles all 3 real UCHOOSE notifications accurately (SPENDING 549, PROMOTI
   assert.equal(cashback.draft.merchant, 'SHOPEEPAY*SHOPEE');
   assert.equal(cashback.draft.categoryHint, 'เครดิตเงินคืน');
   assert.equal(cashback.draft.date, '2026-12-30');
+});
+
+test('Maps notification hints and app names directly to app DEFAULT_ACCOUNTS', () => {
+  const appAccounts = ['QR Code', 'เงินสด', 'KBank', 'KTC', 'TTB', 'Make', 'Krungsri NOW', 'Easy Pass', 'Spaylater', 'ShopeePay', 'SCB Easy', 'TRUE Money'];
+
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'UCHOOSE', sourceApp: 'UCHOOSE', rawText: 'X-9362@SHOPEEPAY*SHOPEE' }), 'Krungsri NOW');
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'TrueMoney', sourceApp: 'TrueMoney' }), 'TRUE Money');
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'SCB', sourceApp: 'SCB EASY' }), 'SCB Easy');
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'MAKE', sourceApp: 'MAKE by KBank' }), 'Make');
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'ttb', sourceApp: 'ttb touch' }), 'TTB');
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'KBank', sourceApp: 'K PLUS' }), 'KBank');
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'KTC', sourceApp: 'KTC Mobile' }), 'KTC');
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'ShopeePay' }), 'ShopeePay');
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'Spaylater' }), 'Spaylater');
+  assert.equal(matchAccountToApp(appAccounts, { accountHint: 'Easy Pass' }), 'Easy Pass');
+  assert.equal(matchAccountToApp(appAccounts, { sourceApp: 'Unknown', rawText: 'จ่ายผ่านบัตร Krungsri NOW' }), 'Krungsri NOW');
 });

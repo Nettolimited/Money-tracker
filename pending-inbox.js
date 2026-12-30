@@ -206,7 +206,9 @@
     listEl.innerHTML = drafts.map(d => {
       const cats = d.type === 'income' ? incCats : expCats;
       const selCat = matchOption(cats, d.categoryHint);
-      const selAcc = matchOption(accounts, d.accountHint);
+      const selAcc = window.MoneyNotifyParser?.matchAccountToApp
+        ? window.MoneyNotifyParser.matchAccountToApp(accounts, d)
+        : matchOption(accounts, d.accountHint);
       const sign = d.type === 'income' ? '+' : '−';
       const amtClass = d.type === 'income' ? 'income-color' : 'expense-color';
 

@@ -34,6 +34,9 @@
     { re: /alipay/i, account: 'Alipay' },
     { re: /dime/i, account: 'Dime!' },
     { re: /truemoney|ทรูมันนี่|wallet/i, account: 'TrueMoney' },
+    { re: /spay\s*later/i, account: 'Spaylater' },
+    { re: /shopee\s*pay/i, account: 'ShopeePay' },
+    { re: /easy\s*pass/i, account: 'Easy Pass' },
     { re: /promptpay|พร้อมเพย์/i, account: 'PromptPay' }
   ];
 
@@ -200,6 +203,74 @@
     };
   }
 
+  const ACCOUNT_ALIASES = [
+    ['krungsrinow', 'uchoose', 'krungsri', 'kma', 'กรุงศรี', 'บัตรกรุงศรี', 'krungsrinowplatinum'],
+    ['truemoney', 'truemoneywallet', 'ทรูมันนี่'],
+    ['scbeasy', 'scb', 'ไทยพาณิชย์'],
+    ['kbank', 'kplus', 'kasikorn', 'กสิกร', 'เคพลัส'],
+    ['make', 'makebykbank'],
+    ['ttb', 'ttbtouch', 'ทหารไทย', 'ธนชาต'],
+    ['ktc', 'ktcmobile'],
+    ['spaylater', 'shopeepaylater'],
+    ['shopeepay'],
+    ['easypass'],
+    ['qrcode', 'promptpay', 'พร้อมเพย์'],
+    ['เงินสด', 'cash'],
+    ['ktb', 'krungthai', 'กรุงไทย', 'เป๋าตัง'],
+    ['bbl', 'bualuang', 'กรุงเทพ'],
+    ['baac', 'ธกส']
+  ];
+
+  function normalizeAccountKey(str) {
+    return String(str || '').toLowerCase().replace(/[\s\-_.'!:/\\]+/g, '');
+  }
+
+  function matchAccountToApp(accounts, draftOrHint) {
+    const list = Array.isArray(accounts) ? accounts.filter(Boolean) : [];
+    if (!list.length) return '';
+    const candidates = typeof draftOrHint === 'string'
+      ? [draftOrHint]
+      : [draftOrHint?.accountHint, draftOrHint?.sourceApp, draftOrHint?.rawText];
+    const primary = candidates.slice(0, 2).map(normalizeAccountKey).filter(Boolean);
+    const normedList = list.map(name => ({ name, key: normalizeAccountKey(name) }));
+
+    // 1. Exact normalized match on accountHint / sourceApp
+    for (const h of primary) {
+      const hit = normedList.find(a => a.key === h);
+      if (hit) return hit.name;
+    }
+
+    // 2. Substring match on accountHint / sourceApp
+    for (const h of primary) {
+      if (h.length < 2) continue;
+      const hit = normedList.find(a => a.key.includes(h) || (a.key.length >= 2 && h.includes(a.key)));
+      if (hit) return hit.name;
+    }
+
+    // 3. Alias group match on accountHint / sourceApp
+    for (const h of primary) {
+      for (const group of ACCOUNT_ALIASES) {
+        if (group.some(alias => h === alias || h.includes(alias) || (h.length >= 3 && alias.includes(h)))) {
+          const hit = normedList.find(a => group.some(alias => a.key === alias || a.key.includes(alias) || (a.key.length >= 3 && alias.includes(a.key))));
+          if (hit) return hit.name;
+        }
+      }
+    }
+
+    // 4. Fallback: scan rawText if provided
+    const rawKey = candidates[2] ? normalizeAccountKey(candidates[2]) : '';
+    if (rawKey) {
+      for (const group of ACCOUNT_ALIASES) {
+        if (group.some(alias => alias.length >= 3 && rawKey.includes(alias))) {
+          const hit = normedList.find(a => group.some(alias => a.key === alias || a.key.includes(alias)));
+          if (hit) return hit.name;
+        }
+      }
+    }
+
+    return list[0] || '';
+  }
+
   return {
     parseNotification,
     extractAmount,
@@ -207,6 +278,7 @@
     extractTime,
     extractMerchant,
     detectAccount,
-    suggestCategory
+    suggestCategory,
+    matchAccountToApp
   };
 });

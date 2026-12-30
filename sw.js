@@ -1,4 +1,4 @@
-const CACHE = 'finance-v85';
+const CACHE = 'finance-v86';
 const FILES = [
   './index.html',
   './style.css',
