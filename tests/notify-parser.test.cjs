@@ -104,3 +104,36 @@ test('Parses real MAKE by KBank notification (คุณโอน ฿370.00 ใ�
   assert.equal(res.draft.amount, 370);
   assert.equal(res.draft.accountHint, 'MAKE');
 });
+
+test('Handles all 3 real UCHOOSE notifications accurately (SPENDING 549, PROMOTION ignored, CARD BENEFIT 25)', () => {
+  const spending = parseNotification({
+    app: 'UCHOOSE',
+    title: 'SPENDING [KRUNGSRI NOW PLATINUM CREDIT CARD]',
+    text: 'ขอบคุณที่ใช้บัตร X-9362@SHOPEEPAY*SHOPEE ยอด 549.00 บาท'
+  }, { now: fixedNow });
+  assert.equal(spending.ignored, false);
+  assert.equal(spending.draft.type, 'expense');
+  assert.equal(spending.draft.amount, 549);
+  assert.equal(spending.draft.merchant, 'SHOPEEPAY*SHOPEE');
+  assert.equal(spending.draft.accountHint, 'UCHOOSE');
+
+  const promo = parseNotification({
+    app: 'UCHOOSE',
+    title: 'PROMOTION [KRUNGSRI NOW PLATINUM CREDIT CARD]',
+    text: 'คุณมียอดใช้จ่ายที่ร้านค้าออนไลน์ กรณีคะแนนสะสมเพียงพอ แลกรับเครดิตเงินคืน10%(เริ่มต้นทุก 500 คะแนนรับเครดิตเงินคืน 50 บาท) 1 ธ.ค.69 - 31 ธ.ค.69 แลกเลยคลิก https://uchoose.onelink.me/Cu0I/sacbtan0 ใช้เท่าที่จำเป็นและชำระคืนได้เต็มจำนวนตามกำหนด จะได้ไม่เสียดอกเบี้ย 16%ต่อปี'
+  }, { now: fixedNow });
+  assert.equal(promo.ignored, true);
+  assert.equal(promo.reason, 'promo_or_otp');
+
+  const cashback = parseNotification({
+    app: 'UCHOOSE',
+    title: 'CARD BENEFIT [KRUNGSRI NOW PLATINUM CREDIT CARD]',
+    text: 'คุณได้รับเครดิตเงินคืน 25.00 บาท จากรายการ เครดิตเงินคืน 5% หมวดออนไลน์ ผ่านบัตรเครดิต Krungsri NOW จากยอดใช้จ่ายที่ SHOPEEPAY*SHOPEE วันที่ 30/12/2026'
+  }, { now: fixedNow });
+  assert.equal(cashback.ignored, false);
+  assert.equal(cashback.draft.type, 'income');
+  assert.equal(cashback.draft.amount, 25);
+  assert.equal(cashback.draft.merchant, 'SHOPEEPAY*SHOPEE');
+  assert.equal(cashback.draft.categoryHint, 'เครดิตเงินคืน');
+  assert.equal(cashback.draft.date, '2026-12-30');
+});
