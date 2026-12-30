@@ -5,7 +5,7 @@ const CORS_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type, X-Ingest-Secret',
-  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS'
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS'
 };
 
 function getDbConfig() {
@@ -64,6 +64,37 @@ exports.handler = async function (event) {
         statusCode: res.ok ? 200 : res.status,
         headers: CORS_HEADERS,
         body: JSON.stringify({ ok: res.ok })
+      };
+    } catch (e) {
+      return { statusCode: 500, headers: CORS_HEADERS, body: JSON.stringify({ ok: false, error: String(e.message || e) }) };
+    }
+  }
+
+  // PUT: Restore a dismissed pending draft back into Firebase /pendingInbox/{id}
+  if (event.httpMethod === 'PUT') {
+    let draft;
+    try {
+      draft = JSON.parse(event.body || '{}');
+    } catch (e) {
+      return { statusCode: 400, headers: CORS_HEADERS, body: JSON.stringify({ ok: false, error: 'Invalid JSON body' }) };
+    }
+    const id = String(event.queryStringParameters?.id || draft?.id || '').trim();
+    if (!id || !draft || typeof draft !== 'object') {
+      return { statusCode: 400, headers: CORS_HEADERS, body: JSON.stringify({ ok: false, error: 'Missing draft id' }) };
+    }
+    const { _remote, deletedAt, ...cleanDraft } = draft;
+    cleanDraft.id = id;
+    const { dbUrl, authParam } = getDbConfig();
+    try {
+      const res = await fetch(`${dbUrl}/pendingInbox/${encodeURIComponent(id)}.json${authParam}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cleanDraft)
+      });
+      return {
+        statusCode: res.ok ? 200 : res.status,
+        headers: CORS_HEADERS,
+        body: JSON.stringify({ ok: res.ok, draft: cleanDraft })
       };
     } catch (e) {
       return { statusCode: 500, headers: CORS_HEADERS, body: JSON.stringify({ ok: false, error: String(e.message || e) }) };

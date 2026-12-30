@@ -2,8 +2,13 @@
   'use strict';
 
   const INBOX_KEY = 'money_tracker_inbox_v1';
+  const INBOX_TRASH_KEY = 'money_tracker_inbox_trash_v1';
+  const SEEN_SESSION_KEY = 'money_tracker_inbox_seen_v1';
+  const MAX_TRASH = 10;
   let remoteDrafts = [];
   let firebaseListenerAttached = false;
+  let lastDeletedId = '';
+  let undoTimer = null;
 
   function loadLocalDrafts() {
     try {
@@ -13,6 +18,57 @@
     } catch (e) {
       return [];
     }
+  }
+
+  function loadTrash() {
+    try {
+      const raw = localStorage.getItem(INBOX_TRASH_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveTrash(list) {
+    try {
+      localStorage.setItem(INBOX_TRASH_KEY, JSON.stringify((list || []).slice(0, MAX_TRASH)));
+    } catch (e) {}
+  }
+
+  function loadSeenIds() {
+    try {
+      const raw = sessionStorage.getItem(SEEN_SESSION_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch (e) {
+      return new Set();
+    }
+  }
+
+  function markCurrentDraftsSeen() {
+    try {
+      const seen = loadSeenIds();
+      for (const d of loadDrafts()) {
+        if (d && d.id) seen.add(d.id);
+      }
+      sessionStorage.setItem(SEEN_SESSION_KEY, JSON.stringify(Array.from(seen).slice(-100)));
+    } catch (e) {}
+  }
+
+  function isInboxOpen() {
+    const dlg = document.getElementById('inbox-dialog');
+    return Boolean(dlg && (dlg.open || dlg.hasAttribute('open')));
+  }
+
+  function maybeAutoOpenInbox() {
+    if (isInboxOpen()) return;
+    const drafts = loadDrafts();
+    if (!drafts.length) return;
+    const seen = loadSeenIds();
+    const hasUnseen = drafts.some(d => d && d.id && !seen.has(d.id));
+    if (!hasUnseen) return;
+    openPendingInbox({ skipFetch: true });
   }
 
   function loadDrafts() {
@@ -45,6 +101,19 @@
     } catch (e) {}
   }
 
+  function restoreRemoteDraft(draft) {
+    if (!draft || !draft.id) return;
+    const { _remote, deletedAt, ...clean } = draft;
+    remoteDrafts = [clean, ...remoteDrafts.filter(d => d.id !== clean.id)];
+    try {
+      fetch(`/.netlify/functions/notify-ingest?id=${encodeURIComponent(clean.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(clean)
+      }).catch(() => {});
+    } catch (e) {}
+  }
+
   async function fetchRemoteInbox() {
     try {
       const res = await fetch('/.netlify/functions/notify-ingest', { cache: 'no-store' });
@@ -53,8 +122,8 @@
       if (json && json.ok && Array.isArray(json.items)) {
         remoteDrafts = json.items.filter(Boolean);
         updateBadge();
-        const dlg = document.getElementById('inbox-dialog');
-        if (dlg && (dlg.open || dlg.hasAttribute('open'))) renderInboxList();
+        if (isInboxOpen()) renderInboxList();
+        else maybeAutoOpenInbox();
       }
     } catch (e) {}
   }
@@ -72,8 +141,8 @@
           const val = snap.val();
           remoteDrafts = val && typeof val === 'object' ? Object.values(val).filter(Boolean) : [];
           updateBadge();
-          const dlg = document.getElementById('inbox-dialog');
-          if (dlg && (dlg.open || dlg.hasAttribute('open'))) renderInboxList();
+          if (isInboxOpen()) renderInboxList();
+          else maybeAutoOpenInbox();
         }, () => {
           // Fallback to server endpoint if Firebase client rules reject /pendingInbox
           fetchRemoteInbox();
@@ -128,6 +197,7 @@
     const drafts = loadDrafts();
     if (!drafts.length) {
       listEl.innerHTML = '<div class="inbox-empty">ยังไม่มีรายการรอยืนยัน<br><small>วางข้อความแจ้งเตือนธนาคารด้านบน หรือรอรับจาก MacroDroid</small></div>';
+      renderTrash();
       return;
     }
 
@@ -196,6 +266,7 @@
       `;
     }).join('');
     listEl.querySelectorAll('.inbox-item').forEach(updateInboxSplitPreview);
+    renderTrash();
   }
 
   function updateInboxSplitPreview(row) {
@@ -318,11 +389,107 @@
     if (typeof showToast === 'function') showToast(`✓ หักยอดแฟนโอนคืน ฿${amt.toLocaleString('th-TH', { maximumFractionDigits: 2 })} แล้ว`);
   }
 
+  function hideUndoBar() {
+    if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
+    lastDeletedId = '';
+    const bar = document.getElementById('inbox-undo-bar');
+    if (bar) {
+      bar.hidden = true;
+      bar.innerHTML = '';
+    }
+  }
+
+  function showUndoBar(draft) {
+    const bar = document.getElementById('inbox-undo-bar');
+    if (!bar || !draft) return;
+    if (undoTimer) clearTimeout(undoTimer);
+    lastDeletedId = draft.id;
+    const label = draft.note || draft.merchant || 'รายการจากแจ้งเตือน';
+    const amt = Number(draft.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    bar.innerHTML = `
+      <span>ลบ "${escapeText(label)}" (฿${amt}) แล้ว</span>
+      <button type="button" class="inbox-btn-undo" data-inbox-undo="${escapeText(draft.id)}">↩️ ย้อนกลับ</button>
+    `;
+    bar.hidden = false;
+    undoTimer = setTimeout(() => { hideUndoBar(); }, 15000);
+  }
+
+  function renderTrash() {
+    const container = document.getElementById('inbox-trash-container');
+    if (!container) return;
+    const trash = loadTrash();
+    if (!trash.length) {
+      container.innerHTML = '';
+      return;
+    }
+    container.innerHTML = `
+      <details class="inbox-trash-details">
+        <summary>
+          <span>🗑️ รายการที่เพิ่งลบ (${trash.length})</span>
+          <span style="font-size:11px;font-weight:600">แตะเพื่อกู้คืน</span>
+        </summary>
+        <div class="inbox-trash-body">
+          ${trash.map(t => {
+            const label = t.note || t.merchant || 'รายการจากแจ้งเตือน';
+            const sign = t.type === 'income' ? '+' : '−';
+            const amt = Number(t.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+            const dt = [t.date, t.time ? `${t.time} น.` : ''].filter(Boolean).join(' ');
+            return `
+              <div class="inbox-trash-item">
+                <div class="inbox-trash-info">
+                  <div class="inbox-trash-title">${escapeText(label)}</div>
+                  <div class="inbox-trash-meta">${sign}฿${amt}${dt ? ` · ${escapeText(dt)}` : ''}</div>
+                </div>
+                <button type="button" class="inbox-btn-restore" data-inbox-restore="${escapeText(t.id)}">↩️ กู้คืน</button>
+              </div>
+            `;
+          }).join('')}
+          <button type="button" id="inbox-trash-clear-btn" class="inbox-trash-clear">ล้างรายการที่เพิ่งลบทั้งหมด</button>
+        </div>
+      </details>
+    `;
+  }
+
   function dismissDraft(id) {
+    const drafts = loadDrafts();
+    const target = drafts.find(d => d.id === id);
+    if (target) {
+      const trash = loadTrash().filter(t => t.id !== id);
+      trash.unshift({ ...target, deletedAt: new Date().toISOString() });
+      saveTrash(trash);
+      showUndoBar(target);
+    }
     removeRemoteDraft(id);
-    const drafts = loadDrafts().filter(d => d.id !== id);
-    saveDrafts(drafts);
+    saveDrafts(drafts.filter(d => d.id !== id));
     renderInboxList();
+  }
+
+  function restoreDraft(id) {
+    const trash = loadTrash();
+    const idx = trash.findIndex(t => t.id === id);
+    if (idx === -1) return;
+    const item = trash[idx];
+    trash.splice(idx, 1);
+    saveTrash(trash);
+    if (lastDeletedId === id) hideUndoBar();
+
+    const { deletedAt, ...restored } = item;
+    if (restored._remote) {
+      restoreRemoteDraft(restored);
+    } else {
+      const local = loadLocalDrafts().filter(d => d.id !== restored.id);
+      local.unshift(restored);
+      try { localStorage.setItem(INBOX_KEY, JSON.stringify(local)); } catch (e) {}
+    }
+    updateBadge();
+    renderInboxList();
+    if (typeof showToast === 'function') showToast('↩️ กู้คืนรายการกลับเข้ากล่องแล้ว');
+  }
+
+  function clearTrash() {
+    saveTrash([]);
+    hideUndoBar();
+    renderTrash();
   }
 
   function parsePastedText() {
@@ -358,18 +525,21 @@
     }
   }
 
-  function openPendingInbox() {
+  function openPendingInbox(opts) {
     const dlg = document.getElementById('inbox-dialog');
     if (!dlg) return;
     renderInboxList();
-    if (typeof dlg.showModal === 'function') dlg.showModal();
-    else dlg.setAttribute('open', '');
-    fetchRemoteInbox();
+    if (!isInboxOpen()) {
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+      else dlg.setAttribute('open', '');
+    }
+    if (!opts || !opts.skipFetch) fetchRemoteInbox();
   }
 
   function closePendingInbox() {
     const dlg = document.getElementById('inbox-dialog');
     if (!dlg) return;
+    markCurrentDraftsSeen();
     if (typeof dlg.close === 'function') dlg.close();
     else dlg.removeAttribute('open');
   }
@@ -511,6 +681,20 @@
         updateInboxSplitPreview(row);
         return;
       }
+      const undoBtn = e.target.closest('[data-inbox-undo]');
+      if (undoBtn) {
+        restoreDraft(undoBtn.dataset.inboxUndo);
+        return;
+      }
+      const restoreBtn = e.target.closest('[data-inbox-restore]');
+      if (restoreBtn) {
+        restoreDraft(restoreBtn.dataset.inboxRestore);
+        return;
+      }
+      if (e.target.closest('#inbox-trash-clear-btn')) {
+        clearTrash();
+        return;
+      }
       const dismissBtn = e.target.closest('[data-inbox-dismiss]');
       if (dismissBtn) {
         dismissDraft(dismissBtn.dataset.inboxDismiss);
@@ -537,6 +721,13 @@
         if (cb) cb.checked = true;
         updateInboxSplitPreview(row);
       }
+    });
+    const dlg = document.getElementById('inbox-dialog');
+    if (dlg) {
+      dlg.addEventListener('close', () => markCurrentDraftsSeen());
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') fetchRemoteInbox();
     });
     updateBadge();
     attachFirebaseInbox();
