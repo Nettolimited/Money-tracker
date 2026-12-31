@@ -153,3 +153,18 @@ test('Maps notification hints and app names directly to app DEFAULT_ACCOUNTS', (
   assert.equal(matchAccountToApp(appAccounts, { accountHint: 'Easy Pass' }), 'Easy Pass');
   assert.equal(matchAccountToApp(appAccounts, { sourceApp: 'Unknown', rawText: 'จ่ายผ่านบัตร Krungsri NOW' }), 'Krungsri NOW');
 });
+
+test('Parses K PLUS รายการใช้บัตร notification (77.00 บาท ที่ TMN*TMN 7-11)', () => {
+  const res = parseNotification({
+    app: 'K PLUS',
+    title: 'รายการใช้บัตร',
+    text: 'หมายเลขบัตร xxxx-xxxx-xxxx-3817 จำนวนเงิน 77.00 บาท ที่ TMN*TMN 7-11'
+  }, { now: fixedNow });
+
+  assert.equal(res.ignored, false);
+  assert.equal(res.draft.type, 'expense');
+  assert.equal(res.draft.amount, 77);
+  assert.equal(res.draft.merchant, 'TMN*TMN 7-11');
+  assert.equal(res.draft.accountHint, 'KBank');
+  assert.equal(res.draft.categoryHint, 'ของใช้');
+});
