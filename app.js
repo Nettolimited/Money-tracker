@@ -1,8 +1,9 @@
 // ===== VERSION =====
 
 // For each user-facing release, bump APP_VERSION, add a CHANGELOG entry, and update the cache name in sw.js.
-const APP_VERSION = '7.6';
+const APP_VERSION = '7.7';
 const CHANGELOG = [
+  { v: '7.7', date: '31 ธ.ค. 69', note: '💳 รองรับแจ้งเตือน "รายการใช้บัตร" / "ใช้บัตร" / "รูดบัตร" (เช่น K PLUS 77.00 บาท ที่ TMN*TMN 7-11)' },
   { v: '7.6', date: '30 ธ.ค. 69', note: '💳 อัปเดตการจับคู่ช่องทางการจ่ายในกล่องรอยืนยันให้อิงตามชื่อบัญชีในแอปโดยอัตโนมัติ (เช่น UCHOOSE → Krungsri NOW, TrueMoney → TRUE Money, SCB → SCB Easy)' },
   { v: '7.5', date: '30 ธ.ค. 69', note: '↩️ เพิ่มปุ่มย้อนกลับ (Undo) และถังขยะ "รายการที่เพิ่งลบ" ในกล่องรอยืนยัน + เปิดแอปแล้วเด้งหน้ากล่องรอยืนยันให้อัตโนมัติเมื่อมีแจ้งเตือนค้าง' },
   { v: '7.4', date: '30 ธ.ค. 69', note: '🌙 แก้ Dark Mode ฟอนต์อ่านไม่ออกทุกหน้า + กรองโฆษณา UCHOOSE และแยกยอดใช้จ่าย (549฿) กับเครดิตเงินคืน (25฿) ให้แม่นยำขึ้น' },
