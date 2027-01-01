@@ -739,6 +739,7 @@
   window.closePendingInbox = closePendingInbox;
   window.updateInboxBadge = updateBadge;
   window.getPendingInboxCount = () => loadDrafts().length;
+  window.getPendingInboxItems = () => loadDrafts();
   window.addInboxDraft = function (draft) {
     const drafts = loadDrafts();
     drafts.unshift(draft);

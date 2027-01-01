@@ -180,6 +180,21 @@ async function getStatusSummary(now, opts = {}) {
     getReminderSettings()
   ]);
 
+  const pendingItems = inboxObj && typeof inboxObj === 'object'
+    ? Object.values(inboxObj)
+        .filter(d => d && d.id)
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+        .slice(0, 20)
+        .map(d => ({
+          id: String(d.id),
+          type: d.type === 'income' ? 'income' : 'expense',
+          amount: Number(d.amount || 0),
+          note: String(d.note || d.merchant || 'รายการจากแจ้งเตือน').slice(0, 60),
+          sourceApp: String(d.sourceApp || 'แจ้งเตือน').slice(0, 30),
+          date: String(d.date || ''),
+          time: String(d.time || '')
+        }))
+    : [];
   const pendingCount = inboxObj && typeof inboxObj === 'object'
     ? Object.values(inboxObj).filter(Boolean).length
     : 0;
@@ -199,6 +214,7 @@ async function getStatusSummary(now, opts = {}) {
     dateStr,
     hour,
     settings,
+    pendingItems,
     ...status
   };
 }
