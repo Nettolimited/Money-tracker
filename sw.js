@@ -1,4 +1,4 @@
-const CACHE = 'finance-v87';
+const CACHE = 'finance-v88';
 const FILES = [
   './index.html',
   './style.css',
@@ -50,12 +50,111 @@ self.addEventListener('fetch', e => {
   }));
 });
 
+const ITEM_TAG_PREFIX = 'money-tracker-item:';
+const DAILY_TAG = 'money-tracker-daily';
+
+function formatItemNotification(item) {
+  const amt = Number(item.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const sign = item.type === 'income' ? '+' : '−';
+  const label = item.note || item.merchant || 'รายการจากแจ้งเตือน';
+  const src = item.sourceApp || 'แจ้งเตือน';
+  const when = item.time ? ` · ${item.time} น.` : '';
+  return {
+    title: `${sign}฿${amt} · ${label}`,
+    body: `${src}${when} · แตะเพื่อตรวจและยืนยัน`,
+    tag: ITEM_TAG_PREFIX + String(item.id),
+    targetOpen: 'inbox'
+  };
+}
+
+async function syncBadgeNotifications({ pendingItems = [], missingToday = false, testMode = false, alertNew = false } = {}) {
+  const items = Array.isArray(pendingItems) ? pendingItems.filter(it => it && it.id).slice(0, 20) : [];
+  const badgeCount = items.length + (missingToday ? 1 : 0);
+
+  try {
+    if (self.navigator && typeof self.navigator.setAppBadge === 'function') {
+      if (badgeCount > 0 || testMode) {
+        await self.navigator.setAppBadge(badgeCount || 1);
+      } else if (typeof self.navigator.clearAppBadge === 'function') {
+        await self.navigator.clearAppBadge();
+      }
+    }
+  } catch (err) {}
+
+  let existing = [];
+  try {
+    existing = await self.registration.getNotifications();
+  } catch (err) {}
+  const existingTags = new Set(existing.map(n => n.tag));
+
+  const desiredTags = new Set(items.map(it => ITEM_TAG_PREFIX + String(it.id)));
+  if (missingToday) desiredTags.add(DAILY_TAG);
+
+  // Close legacy summary tag and any resolved item/daily notifications
+  for (const n of existing) {
+    const isManaged = n.tag === BADGE_TAG || n.tag === DAILY_TAG || String(n.tag || '').startsWith(ITEM_TAG_PREFIX);
+    if (isManaged && !desiredTags.has(n.tag)) {
+      try { n.close(); } catch (err) {}
+    }
+  }
+
+  const icon = new URL('./icon-192.png', ROOT_URL).href;
+  const badge = new URL('./badge-72.png', ROOT_URL).href;
+
+  if (badgeCount === 0 && testMode) {
+    await self.registration.showNotification('🔔 ทดสอบแจ้งเตือนสำเร็จ', {
+      body: 'ไอคอนแอปพร้อมแสดงตัวเลขตรงตามจำนวนรายการค้างจริงแล้ว',
+      tag: BADGE_TAG,
+      renotify: true,
+      icon,
+      badge,
+      data: { open: 'dashboard', badgeCount: 1 }
+    });
+    return;
+  }
+
+  // Track which newly arrived tag gets sound/vibration (at most 1 buzz per push)
+  let alertedOne = false;
+  for (const it of items) {
+    const fmt = formatItemNotification(it);
+    const isNew = !existingTags.has(fmt.tag);
+    // When syncing quietly from the app, skip re-showing already visible notifications
+    if (!alertNew && !isNew) continue;
+    const shouldBuzz = alertNew && isNew && !alertedOne;
+    if (shouldBuzz) alertedOne = true;
+    await self.registration.showNotification(fmt.title, {
+      body: fmt.body,
+      tag: fmt.tag,
+      renotify: shouldBuzz,
+      silent: !shouldBuzz,
+      icon,
+      badge,
+      data: { open: fmt.targetOpen, itemId: it.id, badgeCount }
+    });
+  }
+
+  if (missingToday) {
+    const isNew = !existingTags.has(DAILY_TAG);
+    if (alertNew || isNew) {
+      const shouldBuzz = alertNew && isNew && !alertedOne;
+      await self.registration.showNotification('วันนี้ยังไม่ได้จดรายรับ-รายจ่าย', {
+        body: 'แตะเพื่อจดด่วน พูดจด หรือเช็กสลิปของวันนี้',
+        tag: DAILY_TAG,
+        renotify: shouldBuzz,
+        silent: !shouldBuzz,
+        icon,
+        badge,
+        data: { open: 'add', badgeCount }
+      });
+    }
+  }
+}
+
 self.addEventListener('push', e => {
   e.waitUntil((async () => {
-    let title = 'บัญชีส่วนตัว';
-    let body = 'มีรายการรอดำเนินการ แตะเพื่อเปิดแอป';
-    let badgeCount = 1;
-    let targetOpen = 'inbox';
+    let pendingItems = [];
+    let missingToday = false;
+    let testMode = true;
 
     try {
       const statusUrl = new URL('./.netlify/functions/push-config?action=status', ROOT_URL);
@@ -63,40 +162,32 @@ self.addEventListener('push', e => {
       if (res.ok) {
         const data = await res.json();
         if (data && data.badgeCount > 0) {
-          badgeCount = data.badgeCount;
-          title = data.title || title;
-          body = data.body || body;
-          targetOpen = data.targetOpen || 'inbox';
-        } else {
-          // Triggered via "ทดสอบแจ้งเตือน" button when everything is already cleared
-          badgeCount = 1;
-          title = '🔔 ทดสอบแจ้งเตือนสำเร็จ';
-          body = 'ไอคอนแอปพร้อมแสดงตัวเลขแจ้งเตือนรายการค้างและเตือนจดรายวันแล้ว';
-          targetOpen = 'dashboard';
+          pendingItems = Array.isArray(data.pendingItems) ? data.pendingItems : [];
+          missingToday = Boolean(data.missingToday);
+          testMode = false;
+          // Fallback if server did not return pendingItems array
+          if (!pendingItems.length && data.pendingCount > 0) {
+            for (let i = 0; i < Math.min(data.pendingCount, 20); i++) {
+              pendingItems.push({
+                id: `pending-${i + 1}`,
+                type: 'expense',
+                amount: 0,
+                note: data.title || `รายการรอยืนยันที่ ${i + 1}`,
+                sourceApp: 'กล่องรอยืนยัน'
+              });
+            }
+          }
         }
       }
     } catch (err) {}
 
-    try {
-      if (self.navigator && typeof self.navigator.setAppBadge === 'function') {
-        await self.navigator.setAppBadge(badgeCount);
-      }
-    } catch (err) {}
-
-    await self.registration.showNotification(title, {
-      body,
-      tag: BADGE_TAG,
-      renotify: true,
-      icon: new URL('./icon-192.png', ROOT_URL).href,
-      badge: new URL('./badge-72.png', ROOT_URL).href,
-      data: { open: targetOpen, badgeCount }
-    });
+    await syncBadgeNotifications({ pendingItems, missingToday, testMode, alertNew: true });
   })());
 });
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const target = e.notification.data?.open || 'dashboard';
+  const target = e.notification.data?.open || 'inbox';
   e.waitUntil((async () => {
     const winClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of winClients) {
@@ -111,6 +202,15 @@ self.addEventListener('notificationclick', e => {
 });
 
 self.addEventListener('message', e => {
+  if (e.data && e.data.type === 'SYNC_BADGE_NOTIFICATIONS') {
+    e.waitUntil(syncBadgeNotifications({
+      pendingItems: e.data.pendingItems || [],
+      missingToday: Boolean(e.data.missingToday),
+      testMode: false,
+      alertNew: false
+    }));
+    return;
+  }
   if (e.data && e.data.type === 'CLEAR_BADGE_NOTIFICATIONS') {
     e.waitUntil((async () => {
       try {
@@ -119,8 +219,12 @@ self.addEventListener('message', e => {
         }
       } catch (err) {}
       try {
-        const list = await self.registration.getNotifications({ tag: BADGE_TAG });
-        for (const n of list) n.close();
+        const list = await self.registration.getNotifications();
+        for (const n of list) {
+          if (n.tag === BADGE_TAG || n.tag === DAILY_TAG || String(n.tag || '').startsWith(ITEM_TAG_PREFIX)) {
+            n.close();
+          }
+        }
       } catch (err) {}
     })());
   }

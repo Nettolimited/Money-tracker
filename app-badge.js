@@ -38,10 +38,13 @@
     return outputArray;
   }
 
-  function computeLocalBadgeCount() {
+  function computeLocalBadgeState() {
+    const pendingItems = typeof window.getPendingInboxItems === 'function'
+      ? window.getPendingInboxItems()
+      : [];
     const pendingCount = typeof window.getPendingInboxCount === 'function'
       ? window.getPendingInboxCount()
-      : 0;
+      : pendingItems.length;
 
     let hasEntryToday = true;
     try {
@@ -55,7 +58,16 @@
     const cfg = loadCachedPushSettings();
     const nowHour = new Date().getHours();
     const missingToday = Boolean(cfg.reminderEnabled && nowHour >= cfg.reminderHour && !hasEntryToday);
-    return pendingCount + (missingToday ? 1 : 0);
+    return {
+      pendingItems,
+      pendingCount,
+      missingToday,
+      count: pendingCount + (missingToday ? 1 : 0)
+    };
+  }
+
+  function computeLocalBadgeCount() {
+    return computeLocalBadgeState().count;
   }
 
   async function clearDeliveredBadgeNotifications() {
@@ -68,8 +80,13 @@
         if (reg) {
           if (reg.active) reg.active.postMessage({ type: 'CLEAR_BADGE_NOTIFICATIONS' });
           if (typeof reg.getNotifications === 'function') {
-            const list = await reg.getNotifications({ tag: BADGE_TAG });
-            list.forEach(n => n.close());
+            const list = await reg.getNotifications();
+            list.forEach(n => {
+              const t = String(n.tag || '');
+              if (t === BADGE_TAG || t === 'money-tracker-daily' || t.startsWith('money-tracker-item:')) {
+                n.close();
+              }
+            });
           }
         }
       }
@@ -77,11 +94,31 @@
   }
 
   async function syncAppBadge() {
-    const count = computeLocalBadgeCount();
-    if (count > 0) {
+    const state = computeLocalBadgeState();
+    if (state.count > 0) {
       try {
         if (typeof navigator.setAppBadge === 'function') {
-          await navigator.setAppBadge(count);
+          await navigator.setAppBadge(state.count);
+        }
+      } catch (e) {}
+      try {
+        if ('serviceWorker' in navigator && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && reg.active) {
+            reg.active.postMessage({
+              type: 'SYNC_BADGE_NOTIFICATIONS',
+              pendingItems: state.pendingItems.map(d => ({
+                id: String(d.id),
+                type: d.type === 'income' ? 'income' : 'expense',
+                amount: Number(d.amount || 0),
+                note: String(d.note || d.merchant || 'รายการจากแจ้งเตือน').slice(0, 60),
+                sourceApp: String(d.sourceApp || 'แจ้งเตือน').slice(0, 30),
+                date: String(d.date || ''),
+                time: String(d.time || '')
+              })),
+              missingToday: state.missingToday
+            });
+          }
         }
       } catch (e) {}
     } else {
